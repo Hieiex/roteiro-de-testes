@@ -35,6 +35,45 @@ function listTests() {
     });
 }
 
+// ---------- Segurança ----------
+// O servidor só atende o próprio Roteiro aberto em 127.0.0.1/localhost. Sem isso, qualquer site
+// aberto no mesmo navegador conseguiria gravar e rodar testes (e ler credenciais) nesta máquina.
+const hostsPermitidos = new Set(['127.0.0.1:' + port, 'localhost:' + port]);
+const originsPermitidas = new Set(['http://127.0.0.1:' + port, 'http://localhost:' + port]);
+
+function bloqueioDeSeguranca(req) {
+  if (!hostsPermitidos.has(String(req.headers.host || '').toLowerCase())) {
+    return 'Endereço não permitido. Abra o Roteiro em http://127.0.0.1:' + port;
+  }
+  const origin = req.headers.origin;
+  if (origin && !originsPermitidas.has(origin)) return 'Pedido de outro site bloqueado.';
+  if (req.headers['sec-fetch-site'] === 'cross-site') return 'Pedido de outro site bloqueado.';
+  if (req.method === 'POST' && !/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) {
+    return 'Formato de pedido não aceito.';
+  }
+  return '';
+}
+
+// ---------- Nunca perder um teste ----------
+const backupDir = path.join(root, '.roteiro', 'backup');
+const BACKUPS_POR_TESTE = 10;
+
+// Guarda uma cópia antes de qualquer sobrescrita. Fica em .roteiro/backup (não vai para o Git).
+function backupSeExistir(dest) {
+  if (!fs.existsSync(dest)) return '';
+  fs.mkdirSync(backupDir, { recursive: true });
+  const base = path.basename(dest, '.spec.js');
+  const agora = new Date().toISOString().replace(/[:.]/g, '-').replace('T', '_').slice(0, 23);
+  const copia = path.join(backupDir, base + '.' + agora + '.bak');
+  fs.copyFileSync(dest, copia);
+  const antigas = fs.readdirSync(backupDir)
+    .filter((f) => f.startsWith(base + '.') && f.endsWith('.bak') && /^\d{4}-/.test(f.slice(base.length + 1)))
+    .sort();
+  antigas.slice(0, Math.max(0, antigas.length - BACKUPS_POR_TESTE))
+    .forEach((f) => { try { fs.unlinkSync(path.join(backupDir, f)); } catch { /* ignora */ } });
+  return path.relative(root, copia).split(path.sep).join('/');
+}
+
 function send(res, status, body, type) {
   res.writeHead(status, {
     'Content-Type': type,
@@ -164,17 +203,38 @@ function nomeAmigavel(raw) {
   return value.length > 70 ? value.slice(0, 67) + '...' : value;
 }
 
+// Acha o nome do elemento em qualquer forma que o gravador do Playwright escreve
+// (getByRole, getByLabel, getByPlaceholder, getByTestId, getByText, locator, click('...')).
+function alvoDoPasso(l) {
+  const q = "'((?:\\\\'|[^'])*)'";
+  const tentativas = [
+    new RegExp('getByRole\\([^)]*?\\bname:\\s*' + q),
+    new RegExp('getBy(?:Label|Placeholder|Text|TestId|AltText|Title)\\(\\s*' + q),
+    new RegExp('(?:page\\.(?:click|fill|dblclick|hover)|page\\.locator)\\(\\s*' + q),
+  ];
+  for (const re of tentativas) {
+    const m = l.match(re);
+    if (m) return nomeAmigavel(m[1]);
+  }
+  const role = l.match(/getByRole\(\s*'([^']+)'/);
+  return role ? nomeAmigavel(role[1]) : '';
+}
+
 function descreverPasso(line) {
   // Aceita textos entre aspas duplas (testes escritos à mão) como se fossem simples.
   const l = String(line || '').trim().replace(/"((?:\\"|[^"'])*)"/g, "'$1'");
   if (!l) return '';
   const first = (re) => { const m = l.match(re); return m ? nomeAmigavel(m[1]) : ''; };
-  const alvo = first(/(?:page\.(?:click|fill|dblclick|hover)|page\.locator|page\.getByText)\(\s*'((?:\\'|[^'])*)'/);
+  const alvo = alvoDoPasso(l);
   if (/\.fill\(/.test(l) || l.startsWith('await preencherRotulo(')) return 'Preencher o campo "' + (alvo || first(/preencherRotulo\(\s*'((?:\\'|[^'])*)'/)) + '"';
   if (/\.selectOption\(/.test(l)) return 'Escolher uma opção em "' + (alvo || 'lista') + '"';
+  if (/\.(?:check|setChecked)\(/.test(l)) return 'Marcar "' + alvo + '"';
+  if (/\.uncheck\(/.test(l)) return 'Desmarcar "' + alvo + '"';
   if (/\.dblclick\(/.test(l)) return 'Clicar duas vezes em "' + alvo + '"';
   if (/\.hover\(/.test(l)) return 'Passar o mouse sobre "' + alvo + '"';
   if (/\.click\(/.test(l)) return 'Clicar em "' + alvo + '"';
+  if (/\.press\(/.test(l) && !/keyboard\.press/.test(l)) return 'Apertar a tecla ' + first(/press\(\s*'((?:\\'|[^'])*)'/) + ' em "' + alvo + '"';
+  if (/toBeVisible\(/.test(l) && !/getByText\(/.test(l)) return 'Verificar que "' + alvo + '" aparece na tela';
   if (/page\.goto\(/.test(l)) return 'Abrir a página';
   if (/waitForURL\(/.test(l)) {
     const m = l.match(/includes\('((?:\\'|[^'])*)'\)/);
@@ -739,6 +799,11 @@ function watchRun(child) {
 }
 
 const server = http.createServer(async (req, res) => {
+  const bloqueio = bloqueioDeSeguranca(req);
+  if (bloqueio) {
+    send(res, 403, bloqueio, 'text/plain; charset=utf-8');
+    return;
+  }
   const url = new URL(req.url || '/', 'http://127.0.0.1:' + port);
 
   if (req.method === 'GET' && url.pathname === '/favicon.ico') {
@@ -794,9 +859,14 @@ const server = http.createServer(async (req, res) => {
     }
 
     const dest = path.join(folderOf(engine), fileName);
+    if (fs.existsSync(dest) && body.overwrite !== true) {
+      send(res, 409, 'Já existe um teste com o nome ' + fileName + '.', 'text/plain; charset=utf-8');
+      return;
+    }
+    const backup = backupSeExistir(dest);
     fs.writeFileSync(dest, code, 'utf8');
     const relative = path.relative(root, dest).split(path.sep).join('/');
-    send(res, 200, JSON.stringify({ path: relative, engine }), 'application/json; charset=utf-8');
+    send(res, 200, JSON.stringify({ path: relative, engine, backup }), 'application/json; charset=utf-8');
     return;
   }
 
@@ -898,9 +968,14 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const dest = path.join(playwrightDir, fileName);
+    if (fs.existsSync(dest) && body.overwrite !== true) {
+      send(res, 409, 'Já existe um teste com o nome ' + fileName + '.', 'text/plain; charset=utf-8');
+      return;
+    }
+    const backup = backupSeExistir(dest);
     fs.writeFileSync(dest, externalizeCredentials(code), 'utf8');
     const relative = path.relative(root, dest).split(path.sep).join('/');
-    send(res, 200, JSON.stringify({ path: relative, fileName, engine: 'playwright' }), 'application/json; charset=utf-8');
+    send(res, 200, JSON.stringify({ path: relative, fileName, engine: 'playwright', backup }), 'application/json; charset=utf-8');
     return;
   }
 
@@ -926,6 +1001,12 @@ const server = http.createServer(async (req, res) => {
     }
     const dest = path.join(playwrightDir, fileName);
     const relative = path.relative(root, dest).split(path.sep).join('/');
+    if (fs.existsSync(dest) && body.overwrite !== true) {
+      send(res, 409, 'Já existe um teste com o nome ' + fileName + '.', 'text/plain; charset=utf-8');
+      return;
+    }
+    // O gravador substitui o arquivo ao salvar: guarda a versão anterior antes.
+    backupSeExistir(dest);
     // Usa o Google Chrome se estiver instalado; senão, o Chromium que o Playwright baixou.
     const channel = chromeInstalled() ? ['--channel', 'chrome'] : [];
     const args = ['playwright', 'codegen', ...channel, '--target', 'playwright-test', '--output', relative, target];

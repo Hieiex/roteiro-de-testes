@@ -70,6 +70,8 @@
   <label>Teste salvo</label>
   <select id="savedTests"></select>
   <button id="reloadTest" class="primary small" type="button">Recarregar para editar</button>
+  <button id="newTest" class="small" type="button">Novo teste (limpar)</button>
+  <div id="aviso" class="warn" style="display:none;"></div>
   <label>Nome do arquivo</label>
   <input id="testName" value="meu-roteiro" />
   <label>URL do sistema</label>
@@ -185,6 +187,33 @@
   let steps = [];
   let selectedStepIndex = -1;
   let lastRecorded = '';
+  // Teste carregado no editor e, se o editor não entende todas as linhas dele (ex.: gravado no Chrome),
+  // o nome dele. Esses testes nunca são regerados a partir da lista de passos, para não perder nada.
+  let loadedFile = '';
+  let somenteLeitura = '';
+  const aviso = document.getElementById('aviso');
+  const newTest = document.getElementById('newTest');
+
+  function jaExiste(fileName) {
+    return Array.from(savedTests.options).some((o) => o.value === 'playwright|' + fileName);
+  }
+
+  // Devolve true (pode sobrescrever), false (nome livre) ou null (a pessoa desistiu).
+  function confirmarSobrescrever(fileName) {
+    if (!jaExiste(fileName)) return false;
+    if (fileName === loadedFile) return true;
+    const nome = fileName.replace(/\.spec\.js$/, '');
+    return window.confirm('Já existe um teste chamado "' + nome + '". Substituir?\n\nA versão atual fica guardada em .roteiro/backup.') ? true : null;
+  }
+
+  function mostrarAviso() {
+    if (!aviso) return;
+    aviso.style.display = somenteLeitura ? 'block' : 'none';
+    aviso.textContent = somenteLeitura
+      ? 'Este teste foi gravado no Chrome e tem passos que o editor não consegue mostrar (a lista abaixo é parcial). Para não perder nada, ele não é regravado por aqui: "Ver no navegador", "Rodar sem abrir" e o lote rodam o arquivo exatamente como foi gravado. Para mudar, edite o arquivo em tests/e2e/gravados ou grave de novo com outro nome.'
+      : '';
+    save.disabled = !!somenteLeitura;
+  }
 
   function playwrightFileName() {
     const base = (testNameInput.value || 'gravacao')
@@ -545,6 +574,10 @@
   }
 
   async function saveTest() {
+    if (somenteLeitura) {
+      status.textContent = 'Este teste foi gravado no Chrome e não é regravado por aqui, para não perder passos. Use "Novo teste (limpar)" para criar outro.';
+      return null;
+    }
     const code = generateCode();
     const engine = currentEngine();
     const recognizable = code.includes("from '@playwright/test'");
@@ -553,15 +586,21 @@
       return null;
     }
     const fileName = specFileName();
+    const overwrite = confirmarSobrescrever(fileName);
+    if (overwrite === null) {
+      status.textContent = 'Salvamento cancelado. Escolha outro nome em "Nome do arquivo".';
+      return null;
+    }
 
     try {
       const res = await fetch('/api/tests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fileName, code, engine })
+        body: JSON.stringify({ fileName, code, engine, overwrite })
       });
       if (res.ok) {
         const data = await res.json();
+        loadedFile = fileName;
         const temVerificacao = steps.some((s) => s.type === 'url' || s.type === 'texto' || s.type === 'aparece');
         status.textContent = 'Salvo em ' + data.path + '.' + (temVerificacao ? '' :
           ' ⚠ Atenção: este teste não verifica nada. Ele só clica e pode passar mesmo com a tela errada. Adicione um passo "Verificar que aparece o texto".');
@@ -617,8 +656,9 @@
         result.className = 'result pass';
         result.textContent = 'Gravação salva.';
         status.textContent = 'O teste gravado no Chrome já está na lista.';
-        if (recordStatus) recordStatus.textContent = 'Gravação salva. Escolha o teste e rode.';
+        if (recordStatus) recordStatus.textContent = 'Gravação salva. Ela já está carregada abaixo: confira e rode.';
         await refreshSavedTests(lastRecorded ? 'playwright|' + lastRecorded : '');
+        await loadSelected();
         return;
       }
       if (data.status === 'passed') {
@@ -643,7 +683,8 @@
   }
 
   async function startRun(headed) {
-    const saved = await saveTest();
+    // Teste gravado que o editor não entende: roda o arquivo como está, sem regerar.
+    const saved = somenteLeitura ? { fileName: somenteLeitura, engine: 'playwright' } : await saveTest();
     if (!saved) return;
     try {
       const res = await fetch('/api/run', {
@@ -678,13 +719,18 @@
       recordStatus.textContent = 'Informe a URL do sistema antes de gravar.';
       return;
     }
+    const overwrite = confirmarSobrescrever(playwrightFileName());
+    if (overwrite === null) {
+      recordStatus.textContent = 'Gravação cancelada. Troque o "Nome do arquivo" e grave de novo.';
+      return;
+    }
     recordChrome.disabled = true;
     recordStatus.textContent = 'Abrindo o Chrome para gravar...';
     try {
       const res = await fetch('/api/record', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fileName: playwrightFileName(), url: url })
+        body: JSON.stringify({ fileName: playwrightFileName(), url: url, overwrite })
       });
       if (!res.ok) {
         recordStatus.textContent = await res.text();
@@ -706,13 +752,19 @@
   on(chromeFile, 'change', async () => {
     const file = chromeFile.files && chromeFile.files[0];
     if (!file) return;
+    const overwrite = confirmarSobrescrever(playwrightFileName());
+    if (overwrite === null) {
+      recordStatus.textContent = 'Importação cancelada. Troque o "Nome do arquivo" e importe de novo.';
+      chromeFile.value = '';
+      return;
+    }
     recordStatus.textContent = 'Importando ' + file.name + '...';
     try {
       const source = await file.text();
       const res = await fetch('/api/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fileName: playwrightFileName(), source: source, title: testNameInput.value.trim() })
+        body: JSON.stringify({ fileName: playwrightFileName(), source: source, title: testNameInput.value.trim(), overwrite })
       });
       if (!res.ok) {
         recordStatus.textContent = await res.text();
@@ -781,9 +833,12 @@
   }
 
   function parseSpec(code) {
-    const loaded = { name: '', url: '', email: '', senha: '', steps: [], engine: 'playwright' };
+    const loaded = { name: '', url: '', email: '', senha: '', steps: [], engine: 'playwright', desconhecidas: 0 };
     const lines = String(code || '').split(/\r?\n/);
-    lines.forEach((raw) => {
+    // Linhas de ação (await ... / expect(...)) que o editor não transforma em passo. Se houver alguma,
+    // regerar o arquivo a partir da lista de passos apagaria parte do teste.
+    const SEM_PASSO = /^await (page\.goto\(BASE_URL\)|Promise\.race\(|page\.waitForLoadState\(|page\.waitForTimeout\()/;
+    const leLinha = (raw) => {
       const line = raw.trim();
       let quoted = null;
       if (line.startsWith('const BASE_URL')) {
@@ -929,6 +984,12 @@
         loaded.steps.push({ type: 'ss', selector: file, value: '', note: '' });
         return;
       }
+    };
+    lines.forEach((raw) => {
+      const line = raw.trim();
+      const antes = loaded.steps.length;
+      leLinha(raw);
+      if (/^(await |expect\()/.test(line) && !SEM_PASSO.test(line) && loaded.steps.length === antes) loaded.desconhecidas += 1;
     });
     return loaded;
   }
@@ -941,8 +1002,15 @@
     if (loaded.senha) senhaInput.value = loaded.senha;
     steps = loaded.steps;
     selectedStepIndex = steps.length ? 0 : -1;
+    loadedFile = fileName || '';
+    somenteLeitura = loaded.desconhecidas > 0 ? loadedFile : '';
+    mostrarAviso();
     renderList();
     generateCode();
+    if (somenteLeitura) {
+      status.textContent = 'Teste carregado só para rodar: ' + fileName + '. Ele tem passos que o editor não mostra, então não é regravado por aqui.';
+      return;
+    }
     status.textContent = 'Teste carregado: ' + (fileName || testNameInput.value) + ' (' + steps.length + ' passos). Edite os passos e salve de novo.';
   }
 
@@ -994,7 +1062,10 @@
       }
       const data = await res.json();
       const loaded = parseSpec(data.code || '');
-      if (!loaded.steps.length && !loaded.url) {
+      if (!loaded.steps.length && !loaded.url && !loaded.desconhecidas) {
+        loadedFile = fileName;
+        somenteLeitura = '';
+        mostrarAviso();
         status.textContent = 'O arquivo não tem passos reconhecidos.';
         return;
       }
@@ -1005,6 +1076,18 @@
   }
 
   on(reloadTest, 'click', () => loadSelected());
+
+  on(newTest, 'click', () => {
+    steps = [];
+    selectedStepIndex = -1;
+    loadedFile = '';
+    somenteLeitura = '';
+    testNameInput.value = 'meu-roteiro';
+    mostrarAviso();
+    renderList();
+    generateCode();
+    status.textContent = 'Novo teste em branco. Escolha um nome, adicione passos ou grave no Chrome.';
+  });
 
   // ---------- Iniciar ----------
   renderList();
