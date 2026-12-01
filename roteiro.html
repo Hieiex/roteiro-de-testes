@@ -149,8 +149,11 @@
   <div id="status" class="status"></div>
   <div id="result" class="result pending">⏳ Aguardando execução...</div>
   <div id="traceUnico" style="display:none;margin:8px 0;">
+    <div id="causaUnica" style="margin-bottom:6px;"></div>
     <button id="verTrace" class="amber small" type="button" title="Abre uma janela com a linha do tempo do teste e a tela em cada passo">Ver passo a passo</button>
-    <span id="traceUnicoMsg" class="status"></span>
+    <span id="traceUnicoMsg" class="status"></span><br>
+    <button id="bugUnico" class="primary small" type="button" style="margin-top:6px;" title="Copia um texto pronto para o bug e guarda print, vídeo e passo a passo numa pasta">Criar relatório do bug</button>
+    <span id="bugUnicoMsg" class="status"></span>
   </div>
   <div id="log" class="runner-box" style="min-height:120px;white-space:pre-wrap;"></div>
 </div>
@@ -727,10 +730,14 @@
           ? 'O teste falhou' + (bad.passo ? ' em: ' + bad.passo : '') + '. ' + bad.motivo
           : 'O teste falhou. O detalhe está abaixo.';
         status.textContent = 'A execução terminou com erro.';
-        if (bad && bad.trace) {
+        if (bad) {
           const box = document.getElementById('traceUnico');
-          box.dataset.path = bad.trace;
-          document.getElementById('traceUnicoMsg').textContent = 'Abre a linha do tempo da falha, com a tela em cada passo.';
+          box.dataset.path = bad.trace || '';
+          window.__falhaUnica = bad;
+          document.getElementById('causaUnica').innerHTML = window.roteiroCausaHtml ? window.roteiroCausaHtml(bad) : '';
+          document.getElementById('verTrace').style.display = bad.trace ? 'inline-block' : 'none';
+          document.getElementById('traceUnicoMsg').textContent = bad.trace ? 'Abre a linha do tempo da falha, com a tela em cada passo.' : '';
+          document.getElementById('bugUnicoMsg').textContent = '';
           box.style.display = 'block';
         }
         return;
@@ -1189,7 +1196,8 @@
     summary.style.display = 'block';
     summary.className = 'result ' + (ok ? 'pass' : 'fail');
     summary.textContent = r.total + ' teste(s): ' + r.passed + ' passou(aram), ' + r.failed + ' falhou(aram)' + (r.skipped ? ', ' + r.skipped + ' ignorado(s)' : '') + '.' + (r.ambiente ? ' Ambiente: ' + r.ambiente + (r.ambienteUrl ? ' (' + r.ambienteUrl + ')' : '') + '.' : '');
-    results.innerHTML = r.items.map((i) => {
+    ultimosItens = r.items;
+    results.innerHTML = r.items.map((i, idx) => {
       const good = i.status === 'passed' || i.status === 'flaky';
       const color = good ? '#22c55e' : i.status === 'skipped' ? '#f59e0b' : '#ef4444';
       const mark = good ? '✔' : i.status === 'skipped' ? '–' : '✘';
@@ -1197,7 +1205,9 @@
       const aviso = instavel + (i.semVerificacao ? '<div style="color:#f59e0b;font-size:0.8rem;">⚠ Passou, mas esse teste não verifica nada. Adicione "Verificar que aparece o texto".</div>' : '');
       const extra = i.status === 'failed'
         ? '<div style="margin:6px 0;color:#fca5a5;">' + (i.passo ? '<b>Falhou em:</b> ' + esc(i.passo) + '<br>' : '') + esc(i.motivo) + '</div>' +
+          causaHtml(i) +
           '<details style="margin:4px 0;"><summary style="cursor:pointer;color:#94a3b8;font-size:0.8rem;">Detalhe técnico</summary><pre class="runner-box" style="min-height:0;margin:6px 0;">' + esc(i.error || 'Sem detalhe.') + '</pre></details>' +
+          '<button class="primary small" type="button" data-bug="' + idx + '" title="Copia um texto pronto para o bug e guarda print, vídeo e passo a passo numa pasta">Criar relatório do bug</button> <span class="bugMsg status"></span> ' +
           (i.trace ? '<button class="amber small" type="button" data-trace="' + esc(i.trace) + '" title="Abre uma janela com a linha do tempo do teste e a tela em cada passo">Ver passo a passo</button> <span class="traceMsg status"></span> ' : '') +
           (i.screenshot ? '<a style="color:#38bdf8" target="_blank" href="' + arq(i.screenshot) + '">Ver print da falha</a> ' : '') +
           (i.video ? '<a style="color:#38bdf8" target="_blank" href="' + arq(i.video) + '">Ver vídeo</a>' : '')
@@ -1212,6 +1222,49 @@
   }
 
   let falhos = [];
+  let ultimosItens = [];
+
+  // Sugestão de causa (não é veredito): ajuda a decidir se vira bug, ajuste de teste ou problema de ambiente.
+  function causaHtml(i) {
+    if (!i.causa) return '';
+    const cores = { bug: '#ef4444', ambiente: '#38bdf8', elemento: '#f59e0b', incerto: '#94a3b8' };
+    const icones = { bug: '🐞', ambiente: '🌐', elemento: '🧩', incerto: '❔' };
+    return '<div style="margin:6px 0;"><span class="badge" style="background:' + (cores[i.causa.tipo] || '#94a3b8') + ';color:#0f172a;font-weight:700;">' +
+      (icones[i.causa.tipo] || '') + ' ' + esc(i.causa.rotulo) + '</span><div style="font-size:0.8rem;color:#cbd5e1;margin-top:3px;">' + esc(i.causa.dica) + '</div></div>';
+  }
+  window.roteiroCausaHtml = causaHtml;
+
+  async function copiarTexto(texto) {
+    try { await navigator.clipboard.writeText(texto); return true; } catch (e) { /* tenta o jeito antigo */ }
+    try {
+      const area = document.createElement('textarea');
+      area.value = texto;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(area);
+      return ok;
+    } catch (e) { return false; }
+  }
+
+  async function criarBug(item, msgEl) {
+    if (!item) return;
+    msgEl.textContent = 'Criando o relatório...';
+    try {
+      const res = await fetch('/api/bug', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file: item.file, title: item.title }) });
+      if (!res.ok) { msgEl.textContent = await res.text(); return; }
+      const dados = await res.json();
+      const copiou = await copiarTexto(dados.texto);
+      msgEl.textContent = copiou
+        ? '✔ Texto copiado: é só colar no bug. A pasta com print, vídeo e passo a passo abriu; arraste os arquivos para o bug.'
+        : 'Relatório criado em ' + dados.pasta + '. Abra o arquivo relatorio-do-bug.md, copie o texto e anexe os outros arquivos da pasta.';
+    } catch (e) {
+      msgEl.textContent = 'Não foi possível criar. Abra o Roteiro em http://127.0.0.1:4173.';
+    }
+  }
+  $('bugUnico').addEventListener('click', () => criarBug(window.__falhaUnica, $('bugUnicoMsg')));
 
   async function abrirTrace(caminho, msgEl) {
     if (msgEl) msgEl.textContent = 'Abrindo...';
@@ -1235,6 +1288,8 @@
   results.addEventListener('click', (ev) => {
     const btn = ev.target.closest('[data-trace]');
     if (btn) abrirTrace(btn.dataset.trace, btn.nextElementSibling);
+    const bug = ev.target.closest('[data-bug]');
+    if (bug) criarBug(ultimosItens[Number(bug.dataset.bug)], bug.nextElementSibling);
   });
   $('verTrace').addEventListener('click', () => abrirTrace($('traceUnico').dataset.path, $('traceUnicoMsg')));
 

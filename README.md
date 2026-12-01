@@ -126,6 +126,27 @@ Em todo teste que falhou aparece o botão **Ver passo a passo**. Ele abre uma ja
 
 Funciona também para um teste rodado sozinho em **3. Executar & Salvar**. O registro fica em `test-results/` e é apagado quando você roda de novo; se aparecer "Esse registro já foi apagado", rode o teste outra vez. Feche a janela do Trace Viewer quando terminar.
 
+### É bug? Etiqueta da falha e relatório pronto
+
+Em todo teste que falha, o Roteiro **sugere a causa** com uma etiqueta e uma dica do que fazer:
+
+| Etiqueta | Quando aparece | O que fazer |
+|---|---|---|
+| 🐞 **Possível bug do sistema** | O teste chegou até uma verificação (um texto, um endereço) e o resultado não foi o esperado. | Reproduzir à mão; se repetir, abrir o bug. |
+| 🌐 **Provável problema de ambiente ou acesso** | Não conseguiu abrir o sistema (fora do ar, sem VPN/internet, certificado). | Conferir a URL do ambiente e a rede, e rodar de novo. |
+| 🧩 **Elemento não encontrado** | Um botão ou campo não foi achado ou está coberto. | Ver o passo a passo: se a tela mudou de propósito, gravar o teste de novo; se quebrou sem querer, é bug. |
+| ❔ **Causa incerta** | Qualquer outro erro. | Ver o passo a passo e o detalhe técnico. |
+
+É uma **sugestão** baseada na mensagem de erro. Quem decide é a pessoa, depois de reproduzir à mão.
+
+Para abrir o bug, clique em **Criar relatório do bug** (no lote e no teste único). O Roteiro:
+
+1. **copia para a área de transferência** um texto pronto para colar, com título, ambiente, data/hora, **passos para reproduzir** (em português, com o endereço completo; o e-mail e a senha do ambiente nunca aparecem), **resultado obtido**, **resultado esperado**, detalhe técnico e os campos Tipo (bug ou melhoria) e Severidade para preencher;
+2. **guarda as evidências** (print, vídeo e passo a passo) em `.roteiro/bugs/<data>_<teste>/`, junto com o texto em `relatorio-do-bug.md`, e **abre essa pasta**. Diferente de `test-results/`, ela **não é apagada** quando você roda de novo;
+3. é só colar o texto no bug e **arrastar os arquivos** da pasta. Os devs abrem o `passo-a-passo.zip` arrastando-o em https://trace.playwright.dev (roda no próprio navegador) ou com `npx playwright show-trace`.
+
+O texto está em Markdown simples e fica legível em qualquer sistema de bugs. Revise o "Resultado esperado" e a Severidade antes de enviar.
+
 ### Rodar só os que falharam
 
 Depois de um lote com falhas aparece o botão **Rodar só os que falharam (N)**. Corrija o teste (ou o sistema) e clique nele: rodam apenas os que falharam, sem refazer os que já passaram. Quando todos passam, o botão some. Para uma conferência final, rode o lote completo.
@@ -147,6 +168,7 @@ Pelo terminal, também dá para rodar todos os testes gravados: `npm run e2e`.
 | Testes gravados | `tests/e2e/gravados/*.spec.js` | Não |
 | Ambientes (URL, e-mail e senha) | `ambientes.json` | Não |
 | Cópias de segurança dos testes | `.roteiro/backup/` | Não |
+| Relatórios de bug (texto + evidências) | `.roteiro/bugs/` | Não |
 | Prints e vídeos das falhas | `test-results/` | Não |
 
 Nada disso é versionado, de propósito: o `.gitignore` libera apenas os arquivos da ferramenta. **Os testes são feitos em cima do sistema de quem os grava (muitas vezes de uma empresa), então não devem ir para este repositório**, que é só da ferramenta. Para compartilhar testes com o time, copie os arquivos de `tests/e2e/gravados/` para o repositório do próprio sistema ou para outro lugar combinado.

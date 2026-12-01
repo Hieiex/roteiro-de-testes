@@ -240,7 +240,10 @@ function descreverPasso(line) {
   if (/\.click\(/.test(l)) return 'Clicar em "' + alvo + '"';
   if (/\.press\(/.test(l) && !/keyboard\.press/.test(l)) return 'Apertar a tecla ' + first(/press\(\s*'((?:\\'|[^'])*)'/) + ' em "' + alvo + '"';
   if (/toBeVisible\(/.test(l) && !/getByText\(/.test(l)) return 'Verificar que "' + alvo + '" aparece na tela';
-  if (/page\.goto\(/.test(l)) return 'Abrir a página';
+  if (/page\.goto\(/.test(l)) {
+    const destino = first(/goto\(\s*'((?:\\'|[^'])*)'/);
+    return 'Abrir a página' + (destino ? ' "' + destino + '"' : '');
+  }
   if (/waitForURL\(/.test(l)) {
     const m = l.match(/includes\('((?:\\'|[^'])*)'\)/);
     return 'Esperar chegar no endereço' + (m ? ' "' + nomeAmigavel(m[1]) + '"' : '');
@@ -294,6 +297,75 @@ function hasVerification(code) {
   return /expect\(|waitForURL\(/.test(String(code));
 }
 
+// ---------- Ajudar a QA a decidir: bug do sistema, teste desatualizado ou ambiente? ----------
+// É uma SUGESTÃO baseada na mensagem de erro; quem decide é a pessoa, depois de reproduzir à mão.
+function classificarFalha(message) {
+  const m = stripAnsi(message);
+  if (/ERR_CONNECTION|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_TIMED_OUT|ERR_CERT|ERR_SSL|invalid URL/i.test(m)) {
+    return {
+      tipo: 'ambiente',
+      rotulo: 'Provável problema de ambiente ou acesso',
+      dica: 'O teste nem chegou a usar o sistema. Confira a URL do ambiente, a VPN/internet e se o sistema está no ar, e rode de novo. Se o sistema estiver fora do ar, isso também vale um aviso aos devs.',
+    };
+  }
+  if (/expect\(|Expected (?:substring|string|pattern)|toBeVisible|toContainText|toHaveText|toHaveURL|waitForURL/.test(m)) {
+    return {
+      tipo: 'bug',
+      rotulo: 'Possível bug do sistema',
+      dica: 'O teste chegou até a verificação e o resultado não foi o esperado. Reproduza à mão: se aparecer o mesmo problema, abra o bug (use "Criar relatório do bug").',
+    };
+  }
+  if (/strict mode violation|intercepts pointer events|not visible|not stable|not enabled|waiting for (?:locator|getBy)|Timeout \d+ms exceeded/.test(m)) {
+    return {
+      tipo: 'elemento',
+      rotulo: 'Elemento não encontrado: teste desatualizado ou bug de tela',
+      dica: 'Um botão ou campo não foi achado (ou está coberto). Abra o "Ver passo a passo": se a tela mudou de propósito, grave o teste de novo; se o elemento sumiu ou quebrou sem querer, é bug.',
+    };
+  }
+  return { tipo: 'incerto', rotulo: 'Causa incerta', dica: 'Veja o "Ver passo a passo" e o detalhe técnico. Reproduza à mão antes de abrir um bug.' };
+}
+
+// Valor usado no passo (para os "passos para reproduzir"). E-mail e senha nunca aparecem.
+function valorDoPasso(line) {
+  const l = String(line || '').trim().replace(/"((?:\\"|[^"'])*)"/g, "'$1'");
+  const chamada = l.match(/\.(fill|selectOption)\((.*)\)\s*;?\s*$/) || l.match(/^await preencherRotulo\((.*)\)\s*;?\s*$/);
+  if (!chamada) return '';
+  const args = chamada[chamada.length - 1];
+  const v = args.match(/(?:^|,\s*)(EMAIL|PASSWORD|'(?:\'|[^'])*')\s*$/);
+  if (!v) return '';
+  const verbo = chamada[1] === 'selectOption' ? ' escolhendo ' : ' com ';
+  if (v[1] === 'EMAIL') return ' com o e-mail do ambiente';
+  if (v[1] === 'PASSWORD') return ' com a senha do ambiente';
+  const valor = v[1].slice(1, -1).replace(/\'/g, "'");
+  // Se só há um argumento no .fill('texto'), o "texto" é o valor; se há seletor + valor, é o último.
+  return valor ? verbo + '"' + valor + '"' : '';
+}
+
+function passosParaReproduzir(abs, lineNo) {
+  let linhas;
+  try { linhas = fs.readFileSync(abs, 'utf8').split(/\r?\n/); } catch { return []; }
+  const ate = lineNo > 0 ? Math.min(lineNo, linhas.length) : linhas.length;
+  const passos = [];
+  for (let i = 0; i < ate; i += 1) {
+    const l = linhas[i].trim();
+    if (!/^(await |expect\()/.test(l)) continue;
+    if (/Promise\.race|waitForLoadState|waitForTimeout|setViewportSize/.test(l)) continue;
+    const d = descreverPasso(l);
+    if (!d || d === 'Um passo do teste') continue;
+    passos.push(d + valorDoPasso(l));
+  }
+  return passos;
+}
+
+function resultadoEsperado(passo) {
+  let m;
+  if ((m = passo.match(/^Verificar que aparece o texto "(.*)"$/))) return 'O texto "' + m[1] + '" deveria aparecer na tela.';
+  if ((m = passo.match(/^Verificar que "(.*)" aparece na tela$/))) return '"' + m[1] + '" deveria aparecer na tela.';
+  if ((m = passo.match(/^Verificar o texto "(.*)" em "(.*)"$/))) return 'O campo "' + m[2] + '" deveria conter "' + m[1] + '".';
+  if (passo.startsWith('Esperar chegar no endereço')) return 'A página deveria ir para o endereço indicado.';
+  return passo ? 'O passo "' + passo + '" deveria funcionar e o sistema seguir normalmente para o próximo.' : '(descreva o que deveria acontecer)';
+}
+
 function summarizeReport(estado = runState) {
   let report;
   try {
@@ -331,6 +403,9 @@ function summarizeReport(estado = runState) {
           error: status === 'failed' ? stripAnsi(err.message || '').slice(0, 800) : '',
           screenshot: pick('image/'),
           video: pick('video/'),
+          causa: status === 'failed' ? classificarFalha(err.message || '') : null,
+          passosRepro: status === 'failed' && lineNo ? passosParaReproduzir(abs, lineNo) : [],
+          esperado: status === 'failed' && lineNo ? resultadoEsperado(descreverPasso(sourceLineOf(abs, lineNo))) : '',
           trace: (attach.find((a) => a.name === 'trace' && a.path) || {}).path ? relFromRoot(attach.find((a) => a.name === 'trace').path) : '',
         });
       });
@@ -347,6 +422,64 @@ function summarizeReport(estado = runState) {
     failed: items.filter((i) => i.status === 'failed').length,
     skipped: items.filter((i) => i.status === 'skipped').length,
   };
+}
+
+// ---------- Relatório de bug pronto para colar ----------
+const bugsDir = path.join(stateDir, 'bugs');
+
+function dois(n) { return String(n).padStart(2, '0'); }
+
+function montarRelatorio(item, resultados, quando, evidencias) {
+  const amb = resultados.ambiente ? resultados.ambiente + (resultados.ambienteUrl ? ' (' + resultados.ambienteUrl + ')' : '') : '(não informado)';
+  const data = dois(quando.getDate()) + '/' + dois(quando.getMonth() + 1) + '/' + quando.getFullYear() + ' ' + dois(quando.getHours()) + ':' + dois(quando.getMinutes());
+  const titulo = '[' + (resultados.ambiente || 'sistema') + '] ' + item.title + (item.passo ? ': falhou em ' + item.passo : ': falhou');
+  const linhas = [
+    '## ' + titulo,
+    '',
+    '**Ambiente:** ' + amb,
+    '**Data/hora:** ' + data,
+    '**Teste automatizado:** ' + item.title + ' (' + item.file + ')',
+    item.causa ? '**Classificação sugerida pelo Roteiro:** ' + item.causa.rotulo + ' (confirmar reproduzindo à mão)' : '',
+    '',
+    '### Passos para reproduzir',
+  ];
+  (item.passosRepro && item.passosRepro.length ? item.passosRepro : ['(o Roteiro não conseguiu listar os passos; veja o vídeo anexo)'])
+    .map((p) => p.replace(/^Abrir a página "(\/[^"]*)"$/, (todo, caminho) => 'Abrir a página "' + (resultados.ambienteUrl || '') + caminho + '"'))
+    .forEach((p, i) => linhas.push((i + 1) + '. ' + p));
+  linhas.push(
+    '',
+    '### Resultado obtido',
+    item.motivo || 'O teste falhou.',
+    '',
+    '### Resultado esperado',
+    item.esperado || '(descreva o que deveria acontecer)',
+    '',
+    '### Evidências (anexar ao bug)',
+  );
+  if (evidencias.length) evidencias.forEach((e) => linhas.push('- ' + e));
+  else linhas.push('- (sem arquivos de evidência)');
+  linhas.push(
+    '',
+    '### Detalhe técnico',
+    '```',
+    item.error || '(sem detalhe)',
+    '```',
+    '',
+    '**Tipo:** [ ] Bug   [ ] Melhoria',
+    '**Severidade / prioridade:** (preencher)',
+    '',
+  );
+  return linhas.filter((l, i) => l !== '' || linhas[i - 1] !== '').join('\n');
+}
+
+function abrirPasta(dir) {
+  if (process.env.ROTEIRO_SEM_ABRIR_PASTA) return;
+  try {
+    const comando = process.platform === 'win32' ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open';
+    const filho = spawn(comando, [dir], { detached: true, stdio: 'ignore' });
+    filho.on('error', () => {});
+    filho.unref();
+  } catch { /* sem gerenciador de arquivos: o texto continua copiado */ }
 }
 
 async function readJson(req, res) {
@@ -1091,6 +1224,37 @@ const server = http.createServer(async (req, res) => {
       }
     });
     send(res, 202, JSON.stringify({ started: true }), 'application/json; charset=utf-8');
+    return;
+  }
+
+  // Cria o relatório de bug: guarda print/vídeo/passo a passo numa pasta que não é apagada e devolve o texto.
+  if (req.method === 'POST' && url.pathname === '/api/bug') {
+    const body = await readJson(req, res);
+    if (!body) return;
+    const resultados = runState.results;
+    const item = resultados && resultados.items.find((i) => i.status === 'failed' && i.file === body.file && i.title === body.title);
+    if (!item) {
+      send(res, 404, 'Não encontrei esse resultado. Rode o teste de novo e crie o relatório em seguida.', 'text/plain; charset=utf-8');
+      return;
+    }
+    const quando = new Date();
+    const carimbo = quando.getFullYear() + '-' + dois(quando.getMonth() + 1) + '-' + dois(quando.getDate()) + '_' + dois(quando.getHours()) + '-' + dois(quando.getMinutes()) + '-' + dois(quando.getSeconds());
+    const nome = item.file.replace(/\.spec\.js$/, '').replace(/[^a-z0-9-_]/gi, '-');
+    const dir = path.join(bugsDir, carimbo + '_' + nome);
+    fs.mkdirSync(dir, { recursive: true });
+    const evidencias = [];
+    [[item.screenshot, 'print-da-falha.png', 'print da falha'], [item.video, 'video-da-falha.webm', 'vídeo da execução'], [item.trace, 'passo-a-passo.zip', 'passo a passo da execução (os devs abrem arrastando o arquivo em https://trace.playwright.dev, que roda no próprio navegador, ou com npx playwright show-trace)']]
+      .forEach(([rel, destino, descricao]) => {
+        if (!rel) return;
+        try {
+          fs.copyFileSync(path.join(root, rel), path.join(dir, destino));
+          evidencias.push(destino + ' — ' + descricao);
+        } catch { /* o arquivo já foi apagado por outra execução */ }
+      });
+    const texto = montarRelatorio(item, resultados, quando, evidencias);
+    fs.writeFileSync(path.join(dir, 'relatorio-do-bug.md'), texto, 'utf8');
+    abrirPasta(dir);
+    send(res, 200, JSON.stringify({ texto, pasta: path.relative(root, dir).split(path.sep).join('/') }), 'application/json; charset=utf-8');
     return;
   }
 
