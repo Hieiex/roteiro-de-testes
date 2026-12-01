@@ -260,7 +260,7 @@ function explicarMotivo(message) {
     return 'Não consegui abrir o endereço. Confira se o sistema está no ar e se a internet está ok.';
   }
   if (/invalid URL|Cannot navigate to invalid URL/.test(m)) {
-    return 'O teste abre uma página sem endereço completo e o ambiente escolhido não tem URL. Preencha a "URL do sistema" em 1. Configuração.';
+    return 'O teste abre uma página sem endereço completo e o ambiente escolhido não tem URL. Preencha a "URL do sistema" em 1. Ambiente.';
   }
   if (/ERR_CERT|ERR_SSL|certificate/i.test(m)) {
     return 'O certificado HTTPS do sistema não é confiável neste computador. Peça ao TI para instalar o certificado ou use o endereço correto do ambiente.';
@@ -500,7 +500,7 @@ function faltaUrlDoAmbiente(files) {
   const relativo = files.some((rel) => {
     try { return /goto\(\s*['"`]\//.test(fs.readFileSync(path.join(root, rel), 'utf8')); } catch { return false; }
   });
-  return relativo ? 'O ambiente "' + amb.atual + '" não tem URL. Preencha a "URL do sistema" em 1. Configuração e rode de novo.' : '';
+  return relativo ? 'O ambiente "' + amb.atual + '" não tem URL. Preencha a "URL do sistema" em 1. Ambiente e rode de novo.' : '';
 }
 
 function startTestRun(res, engine, files, headed, workers) {

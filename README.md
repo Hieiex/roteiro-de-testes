@@ -61,12 +61,16 @@ Requisitos: a cópia precisa ter sido baixada com **git clone** (como na instala
 
 ## Criar um teste
 
-1. Em **1. Configuração**, escolha o **ambiente** (veja "Ambientes" abaixo), informe a **URL do sistema** e, se o teste precisar de login, o **e-mail** e a **senha**. Eles ficam só no seu computador (`ambientes.json`), nunca dentro dos testes.
-2. Dê um **nome** ao teste (por exemplo `login-valido`).
-3. Clique em **Gravar no Chrome**. Uma janela abre: use o sistema normalmente. Ao **fechar a janela**, o teste fica salvo e já aparece carregado abaixo.
-   - Outra opção: exporte a gravação do **Recorder** do Chrome (DevTools) e importe o arquivo em "Ou importe a exportação...".
-4. Em **2. Passos**, confira e ajuste a lista. Adicione **"Verificar que aparece o texto"** com algo que só aparece quando o teste deu certo (por exemplo `Bem-vindo`). Sem essa verificação, o teste só clica e pode passar mesmo com a tela errada.
-5. Clique em **Salvar teste**.
+A tela segue três passos, de cima para baixo: **1. Ambiente → 2. Gravar um teste → 3. Rodar os testes**. A parte de montar passos à mão fica recolhida em **Avançado**.
+
+1. Em **1. Ambiente**, escolha o **ambiente** (veja "Ambientes" abaixo), informe a **URL do sistema** e, se o teste precisar de login, o **e-mail** e a **senha**. Eles ficam só no seu computador (`ambientes.json`), nunca dentro dos testes.
+2. Em **2. Gravar um teste**, dê um **nome** ao teste (por exemplo `login-valido`).
+3. Clique em **Gravar no Chrome**. Uma janela abre: use o sistema normalmente. Ao **fechar a janela**, o teste fica salvo e já aparece, marcado, na lista de **3. Rodar os testes**.
+   - Outra opção: exporte a gravação do **Recorder** do Chrome (DevTools) e importe em "Importar uma gravação feita em outro lugar".
+4. **Faça o teste conferir alguma coisa**, algo que só aparece quando deu certo (por exemplo `Bem-vindo`). Sem isso, o teste só clica e pode passar mesmo com a tela errada. Ao gravar, use os botões de **verificar (assert)** da barra do gravador. Num teste montado em **Avançado**, adicione o passo **"Verificar que aparece o texto"**.
+5. Se o nome já existir, o Roteiro **pergunta** antes de substituir.
+
+Montar ou editar passos à mão (sem gravar) é em **Avançado: montar ou editar passos à mão**: escolha o tipo de passo, **+ Adicionar passo**, e **Salvar teste**. Ali também há **Ver no navegador** e **Rodar sem abrir** para um teste só.
 
 ### Testes gravados no Chrome: só leitura
 
@@ -85,7 +89,7 @@ O gravador escreve o teste de um jeito que o editor de passos nem sempre consegu
 
 Um **ambiente** é um lugar onde o sistema roda, com a sua própria **URL**, **e-mail** e **senha**. Por exemplo: `local` (http://localhost:3000) e `qa` (https://ambiente-qa.com.br).
 
-- Em **1. Configuração**, use a lista **Ambiente** para escolher onde os testes vão rodar. **+ Novo ambiente** cria outro; **Excluir este** remove.
+- Em **1. Ambiente**, use a lista **Ambiente** para escolher onde os testes vão rodar. **+ Novo ambiente** cria outro; **Excluir este** remove.
 - Acima dos botões de rodar, o Roteiro mostra sempre **"Rodando no ambiente ...: URL"**, para ninguém rodar no lugar errado sem perceber. O resultado do lote também diz em qual ambiente rodou.
 - **Os testes não guardam o endereço do sistema.** Ao salvar ou gravar, o Roteiro troca `http://localhost:3000/login` por `/login`. Na hora de rodar, o Playwright completa com a URL do ambiente escolhido. Por isso **o mesmo arquivo de teste vale para todos os ambientes**: quem desenvolve grava no `local`, e quem testa roda o mesmo arquivo no `qa`, só trocando a lista.
 - O e-mail e a senha seguem a mesma ideia: cada ambiente tem os seus e o teste usa os do ambiente escolhido.
@@ -95,15 +99,9 @@ Um **ambiente** é um lugar onde o sistema roda, com a sua própria **URL**, **e
 
 Pelo terminal, o `npm run e2e` usa o ambiente que está escolhido na tela. Para forçar outro: `TESTE_URL=https://ambiente-qa.com.br npm run e2e` (no Windows, `set TESTE_URL=...` antes).
 
-## Rodar um teste
+## Rodar os testes (um ou vários)
 
-Em **3. Executar & Salvar**:
-- **Ver no navegador**: abre a janela e você acompanha cada passo.
-- **Rodar sem abrir**: roda escondido, mais rápido.
-
-## Rodar vários testes em lote
-
-Use o painel **4. Rodar em lote**, mais abaixo na página:
+Use o painel **3. Rodar os testes**. Para rodar **um só**, deixe marcado apenas ele:
 
 1. Marque os testes que quer rodar. **Marcar todos** e **Desmarcar todos** ajudam.
 2. Escolha como rodar:
@@ -124,7 +122,7 @@ Em todo teste que falhou aparece o botão **Ver passo a passo**. Ele abre uma ja
 - o passo que falhou aparece em vermelho, com a mensagem do erro;
 - as abas **Rede** e **Console** mostram as chamadas do sistema e os erros do navegador, úteis para saber se o problema é do teste ou do sistema.
 
-Funciona também para um teste rodado sozinho em **3. Executar & Salvar**. O registro fica em `test-results/` e é apagado quando você roda de novo; se aparecer "Esse registro já foi apagado", rode o teste outra vez. Feche a janela do Trace Viewer quando terminar.
+Funciona também para um teste rodado sozinho em **Avançado → Executar e salvar**. O registro fica em `test-results/` e é apagado quando você roda de novo; se aparecer "Esse registro já foi apagado", rode o teste outra vez. Feche a janela do Trace Viewer quando terminar.
 
 ### É bug? Etiqueta da falha e relatório pronto
 
@@ -183,7 +181,7 @@ O Roteiro só aceita pedidos feitos pela própria página dele, aberta em `http:
 - **Apaguei ou sobrescrevi um teste sem querer**: procure a cópia em `.roteiro/backup/`.
 - **"Já existe um teste em execução"**: espere o atual terminar ou feche a janela de gravação.
 - **"Não consegui abrir o endereço"**: confira se o sistema está no ar, se a URL do **ambiente** está certa e se você está na rede/VPN que alcança esse ambiente.
-- **"O ambiente ... não tem URL"**: preencha a "URL do sistema" em 1. Configuração. Ela precisa começar com `http://` ou `https://`.
+- **"O ambiente ... não tem URL"**: preencha a "URL do sistema" em 1. Ambiente. Ela precisa começar com `http://` ou `https://`.
 - **O Chrome não abre para gravar**: rode `npx playwright install chromium` e tente de novo.
 - **"A porta 4173 está ocupada por outro programa"**: feche esse programa, ou use outra porta para o Roteiro (`PORT=4180 ./iniciar.sh`; no Windows, `set PORT=4180` e depois `iniciar.bat`). Se for outro Roteiro, o iniciador já só abre o navegador nele.
 - **"O Node.js desta máquina é antigo"**: instale a versão LTS em nodejs.org (precisa ser a 20 ou mais nova).

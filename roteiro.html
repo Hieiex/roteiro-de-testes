@@ -10,7 +10,7 @@
   body { font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); padding:20px; line-height:1.6; }
   header h1 { color:var(--green); font-size:1.4rem; margin-bottom:4px; }
   header p { color:var(--muted); font-size:0.9rem; }
-  .panel { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:16px; max-width:960px; }
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:16px; margin:0 auto 16px; max-width:960px; }
   .panel h2 { color:var(--green); margin-bottom:10px; font-size:1.1rem; }
   label { display:block; font-size:0.82rem; color:var(--muted); margin-bottom:6px; }
   input, textarea, select { background:#0f172a; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:9px 11px; font-size:0.9rem; display:block; width:100%; max-width:460px; margin:6px 0; }
@@ -35,7 +35,8 @@
   .badge { font-size:0.68rem; padding:1px 6px; border-radius:5px; background:#475569; color:var(--muted); }
   .del { color:var(--red); cursor:pointer; font-size:1.1rem; line-height:1; }
   .actions { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
-  .status { color:var(--amber); font-size:0.82rem; margin-top:6px; }
+  .status { color:var(--muted); font-size:0.82rem; margin-top:6px; }
+  .status.alerta { color:var(--amber); font-weight:600; }
   .help-box { background:#0f172a; border-left:3px solid #38bdf8; padding:10px 14px; border-radius:8px; margin-bottom:10px; min-height:32px; font-size:0.85rem; color:#94a3b8; }
   .help-box b { color:var(--text); }
   .legend { display:grid; grid-template-columns:1fr 1fr; gap:8px 16px; font-size:0.78rem; }
@@ -53,7 +54,22 @@
   .result.pass { background:#14532d; border:1px solid #22c55e; color:#22c55e; }
   .result.fail { background:#5c1a1a; border:1px solid #ef4444; color:#ef4444; }
   .result.pending { background:#3b2f1e; border:1px solid var(--amber); color:var(--amber); }
-  .barra { margin-top:6px; font-size:0.85rem; }
+  header { max-width:960px; margin:0 auto 14px; }
+  .barra { margin-top:8px; font-size:0.85rem; display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; }
+  .btn-guia { display:inline-block; background:#0c4a6e; color:#e0f2fe !important; border:1px solid #38bdf8; border-radius:8px; padding:5px 12px; font-weight:600; text-decoration:none; }
+  .btn-guia:hover { background:#075985; }
+  button.quiet { background:transparent; color:#fca5a5; border:1px solid #7f1d1d; }
+  button.quiet:hover:not(:disabled) { background:#450a0a; }
+  .ajuda { color:var(--muted); font-size:0.88rem; margin-bottom:10px; }
+  .ajuda b { color:var(--text); }
+  input.falta { border-color:var(--amber); box-shadow:0 0 0 2px rgba(245,158,11,0.25); }
+  .result:empty { display:none; }
+  details.avancado > summary { cursor:pointer; color:var(--text); font-size:1rem; }
+  details.avancado[open] > summary { margin-bottom:4px; }
+  details.avancado h3 { color:var(--green); font-size:0.95rem; margin:16px 0 6px; }
+  details.mini { margin:8px 0; }
+  details.mini > summary { cursor:pointer; color:var(--muted); font-size:0.85rem; }
+  details.mini[open] > summary { margin-bottom:6px; }
   .barra a { color:#38bdf8; }
   footer { color:var(--muted); font-size:0.78rem; text-align:center; margin-top:20px; }
 </style>
@@ -62,8 +78,8 @@
 
 <header>
   <h1>📝 Roteiro</h1>
-  <p>Grave o teste, rode para ver funcionando e use <strong>4. Rodar em lote</strong> para executar vários de uma vez.</p>
-  <p class="barra"><a href="/guia" target="_blank">📖 Guia de uso</a> · <span id="versaoTxt"></span> ·
+  <p>Grave o teste uma vez e rode quando quiser, sem escrever código. Siga os passos <strong>1 → 2 → 3</strong>.</p>
+  <p class="barra"><a class="btn-guia" href="/guia" target="_blank">📖 Guia de uso</a> <span id="versaoTxt"></span> ·
     <button id="btnAtualizar" class="small" type="button" title="Confere se existe uma versão nova do Roteiro">Verificar atualização</button>
     <span id="atuStatus" class="status"></span></p>
 </header>
@@ -71,23 +87,15 @@
 <div id="atuBanner" class="panel" style="display:none;border-color:#38bdf8;"></div>
 
 <div class="panel">
-  <h2>1. Configuração</h2>
+  <h2>1. Ambiente</h2>
   <input id="engine" type="hidden" value="playwright" />
-  <p class="status">Monte os passos (ou grave no Chrome) e clique em Ver no navegador. Não precisa editar código.</p>
-  <label>Teste salvo</label>
-  <select id="savedTests"></select>
-  <button id="reloadTest" class="primary small" type="button">Recarregar para editar</button>
-  <button id="newTest" class="small" type="button">Novo teste (limpar)</button>
-  <div id="aviso" class="warn" style="display:none;"></div>
-  <label>Nome do arquivo</label>
-  <input id="testName" value="meu-roteiro" />
-  <label>Ambiente (onde os testes vão rodar)</label>
+  <p class="ajuda">Escolha onde os testes vão rodar. Cada ambiente guarda a sua URL, e-mail e senha (ex.: local, qa). O mesmo teste roda em qualquer um: é só trocar aqui.</p>
+  <label>Ambiente</label>
   <div class="actions" style="margin:0;">
     <select id="ambiente" style="max-width:240px;"></select>
     <button id="ambNovo" class="small" type="button">+ Novo ambiente</button>
-    <button id="ambExcluir" class="small danger" type="button">Excluir este</button>
+    <button id="ambExcluir" class="small quiet" type="button">Excluir este</button>
   </div>
-  <p class="status">Cada ambiente tem a sua própria URL, e-mail e senha (por exemplo: local, qa). O mesmo teste roda em qualquer um: é só trocar aqui.</p>
   <label>URL do sistema</label>
   <input id="url" placeholder="https://ambiente-qa.com.br" />
   <label>E-mail</label>
@@ -95,72 +103,27 @@
   <label>Senha</label>
   <input id="senha" type="password" placeholder="••••••••" />
   <p id="ambStatus" class="status"></p>
-  <p class="status">No valor de um passo, use {{email}} e {{senha}} para aproveitar os campos acima.</p>
 </div>
 
 <div class="panel">
-  <h2>Gravar no Chrome</h2>
-  <p class="status">Abre o Chrome já gravando. A QA usa o sistema como faria no dia a dia. Ao fechar a janela, o teste Playwright fica salvo, com os seletores que o gravador escolheu.</p>
+  <h2>2. Gravar um teste</h2>
+  <p class="ajuda">Dê um nome, clique em <b>Gravar no Chrome</b> e use o sistema como no dia a dia. Ao <b>fechar a janela</b> do Chrome, o teste fica salvo e aparece na lista abaixo.</p>
+  <label>Nome do teste</label>
+  <input id="testName" placeholder="ex.: login-valido" />
   <div class="actions">
     <button id="recordChrome" class="primary" type="button">Gravar no Chrome</button>
   </div>
-  <label style="margin-top:12px;">Ou importe a exportação do Recorder do DevTools: JSON ou script Puppeteer</label>
-  <input id="chromeFile" type="file" accept=".json,.js,application/json,text/javascript" />
   <p id="recordStatus" class="status"></p>
-</div>
-
-<div class="panel">
-  <h2>2. Passos</h2>
-  <div class="actions" style="margin-bottom:10px;">
-    <select id="tipo" style="max-width:460px;">
-      <option value="navegar">Navegar até</option>
-      <option value="preencher">Preencher campo</option>
-      <option value="clicar">Clicar (botão/link)</option>
-      <option value="escolher">Escolher opção</option>
-      <option value="aparece">Verificar que aparece o texto</option>
-      <option value="url">Verificar endereço (URL)</option>
-      <option value="texto">Verificar texto em um campo (avançado)</option>
-      <option value="ss">Fazer screenshot</option>
-      <option value="nota">Nota</option>
-    </select>
-    <button id="addStep" class="primary">+ Adicionar passo</button>
-  </div>
-  <div class="help-box" id="help">
-    <b>Como usar:</b> selecione o tipo de passo acima. Exemplo de seletor:
-  </div>
-  <div id="legend" class="legend"></div>
-  <div class="step-list" id="list"></div>
-  <div class="actions">
-    <button id="up" class="small">↑ Subir</button>
-    <button id="down" class="small">↓ Descer</button>
-    <button id="del" class="small danger">🗑 Excluir</button>
-  </div>
-</div>
-
-<div class="panel">
-  <h2>3. Executar & Salvar</h2>
-  <div class="actions">
-    <button id="runSaved" class="primary" type="button">Ver no navegador</button>
-    <button id="runQuiet" class="small" type="button">Rodar sem abrir</button>
-    <button id="save" class="small" type="button">Salvar teste</button>
-    <button id="pararUnico" class="danger small btnParar" type="button" style="display:none;" title="Interrompe o teste e fecha o navegador de teste">■ Parar</button>
-  </div>
-  <div class="ambResumo status"></div>
-  <div id="status" class="status"></div>
-  <div id="result" class="result pending">⏳ Aguardando execução...</div>
-  <div id="traceUnico" style="display:none;margin:8px 0;">
-    <div id="causaUnica" style="margin-bottom:6px;"></div>
-    <button id="verTrace" class="amber small" type="button" title="Abre uma janela com a linha do tempo do teste e a tela em cada passo">Ver passo a passo</button>
-    <span id="traceUnicoMsg" class="status"></span><br>
-    <button id="bugUnico" class="primary small" type="button" style="margin-top:6px;" title="Copia um texto pronto para o bug e guarda print, vídeo e passo a passo numa pasta">Criar relatório do bug</button>
-    <span id="bugUnicoMsg" class="status"></span>
-  </div>
-  <div id="log" class="runner-box" style="min-height:120px;white-space:pre-wrap;"></div>
+  <details class="mini">
+    <summary>Importar uma gravação feita em outro lugar</summary>
+    <label>Arquivo exportado pelo Recorder do Chrome (.json ou .js)</label>
+    <input id="chromeFile" type="file" accept=".json,.js,application/json,text/javascript" />
+  </details>
 </div>
 
 <div class="panel" id="batchPanel">
-  <h2>4. Rodar em lote</h2>
-  <p class="status">Marque os testes (só Playwright) e rode todos de uma vez. Ao final você vê quais passaram e quais falharam.</p>
+  <h2>3. Rodar os testes</h2>
+  <p class="ajuda">Marque os testes e clique em <b>Rodar selecionados</b>. No fim você vê quais passaram e quais falharam.</p>
   <div class="ambResumo status"></div>
   <div class="actions" style="margin:10px 0;">
     <button id="batchAll" class="small" type="button">Marcar todos</button>
@@ -178,6 +141,68 @@
   <div id="batchSummary" class="result pending" style="display:none;"></div>
   <div id="batchResults" style="margin-top:8px;"></div>
 </div>
+
+<details id="avancado" class="panel avancado">
+  <summary><b>Avançado:</b> montar ou editar passos à mão</summary>
+  <p class="ajuda" style="margin-top:10px;">Para criar um teste sem gravar, ou ajustar um teste criado aqui. O nome do arquivo é o do campo <b>Nome do teste</b> (passo 2). Testes gravados no Chrome rodam como foram gravados e não são editados por aqui.</p>
+
+  <h3>Teste salvo</h3>
+  <select id="savedTests"></select>
+  <button id="reloadTest" class="primary small" type="button">Recarregar para editar</button>
+  <button id="newTest" class="small" type="button">Novo teste (limpar)</button>
+  <div id="aviso" class="warn" style="display:none;"></div>
+
+  <h3>Passos</h3>
+  <div class="actions" style="margin-bottom:10px;">
+    <select id="tipo" style="max-width:460px;">
+      <option value="navegar">Navegar até</option>
+      <option value="preencher">Preencher campo</option>
+      <option value="clicar">Clicar (botão/link)</option>
+      <option value="escolher">Escolher opção</option>
+      <option value="aparece">Verificar que aparece o texto</option>
+      <option value="url">Verificar endereço (URL)</option>
+      <option value="texto">Verificar texto em um campo (avançado)</option>
+      <option value="ss">Fazer screenshot</option>
+      <option value="nota">Nota</option>
+    </select>
+    <button id="addStep" class="primary">+ Adicionar passo</button>
+  </div>
+  <div class="help-box" id="help">
+    Escolha o tipo de passo e clique em <b>+ Adicionar passo</b>. Cada passo mostra, logo abaixo, uma instrução do que preencher. Nos valores, use {{email}} e {{senha}} para aproveitar o login do ambiente.
+  </div>
+  <details class="mini">
+    <summary>Ver todos os tipos de passo</summary>
+    <div id="legend" class="legend"></div>
+  </details>
+  <div class="step-list" id="list"></div>
+  <div class="actions">
+    <button id="up" class="small">↑ Subir</button>
+    <button id="down" class="small">↓ Descer</button>
+    <button id="del" class="small danger">🗑 Excluir</button>
+  </div>
+
+  <h3>Executar e salvar</h3>
+  <div class="actions">
+    <button id="runSaved" class="primary" type="button">Ver no navegador</button>
+    <button id="runQuiet" class="small" type="button">Rodar sem abrir</button>
+    <button id="save" class="small" type="button">Salvar teste</button>
+    <button id="pararUnico" class="danger small btnParar" type="button" style="display:none;" title="Interrompe o teste e fecha o navegador de teste">■ Parar</button>
+  </div>
+  <div class="ambResumo status"></div>
+  <div id="status" class="status"></div>
+  <div id="result" class="result pending"></div>
+  <div id="traceUnico" style="display:none;margin:8px 0;">
+    <div id="causaUnica" style="margin-bottom:6px;"></div>
+    <button id="verTrace" class="amber small" type="button" title="Abre uma janela com a linha do tempo do teste e a tela em cada passo">Ver passo a passo</button>
+    <span id="traceUnicoMsg" class="status"></span><br>
+    <button id="bugUnico" class="primary small" type="button" style="margin-top:6px;" title="Copia um texto pronto para o bug e guarda print, vídeo e passo a passo numa pasta">Criar relatório do bug</button>
+    <span id="bugUnicoMsg" class="status"></span>
+  </div>
+  <details class="mini">
+    <summary>Ver o código gerado e o registro da execução</summary>
+    <div id="log" class="runner-box" style="min-height:120px;white-space:pre-wrap;"></div>
+  </details>
+</details>
 
 <footer>Roteiro · grave, rode e acompanhe testes do seu sistema</footer>
 
@@ -420,7 +445,7 @@
     if (!steps.length) {
       log.textContent = 'Nenhum passo gravado. Adicione acima para gerar o código.';
       result.className = 'result pending';
-      result.textContent = '⏳ Aguardando execução...';
+      result.textContent = '';
       return '';
     }
     const url = urlInput.value.trim();
@@ -625,7 +650,7 @@
     const fileName = specFileName();
     const overwrite = confirmarSobrescrever(fileName);
     if (overwrite === null) {
-      status.textContent = 'Salvamento cancelado. Escolha outro nome em "Nome do arquivo".';
+      status.textContent = 'Salvamento cancelado. Escolha outro nome em "Nome do teste".';
       return null;
     }
 
@@ -781,12 +806,18 @@
   on(recordChrome, 'click', async () => {
     const url = urlInput.value.trim();
     if (!url) {
-      recordStatus.textContent = 'Informe a URL do sistema antes de gravar.';
+      recordStatus.textContent = 'Preencha a "URL do sistema" em 1. Ambiente antes de gravar.';
+      urlInput.focus();
+      return;
+    }
+    if (!testNameInput.value.trim()) {
+      recordStatus.textContent = 'Dê um nome ao teste (ex.: login-valido) antes de gravar.';
+      testNameInput.focus();
       return;
     }
     const overwrite = confirmarSobrescrever(playwrightFileName());
     if (overwrite === null) {
-      recordStatus.textContent = 'Gravação cancelada. Troque o "Nome do arquivo" e grave de novo.';
+      recordStatus.textContent = 'Gravação cancelada. Troque o "Nome do teste" e grave de novo.';
       return;
     }
     recordChrome.disabled = true;
@@ -819,7 +850,7 @@
     if (!file) return;
     const overwrite = confirmarSobrescrever(playwrightFileName());
     if (overwrite === null) {
-      recordStatus.textContent = 'Importação cancelada. Troque o "Nome do arquivo" e importe de novo.';
+      recordStatus.textContent = 'Importação cancelada. Troque o "Nome do teste" e importe de novo.';
       chromeFile.value = '';
       return;
     }
@@ -1065,7 +1096,7 @@
 
   function applyLoaded(loaded, fileName) {
     if (loaded.engine) engineInput.value = loaded.engine;
-    testNameInput.value = (loaded.name || fileName || 'roteiro').replace(/\.spec\.js$/i, '').replace(/\.cy\.js$/i, '');
+    testNameInput.value = (fileName || loaded.name || 'roteiro').replace(/\.spec\.js$/i, '').replace(/\.cy\.js$/i, '');
     steps = loaded.steps;
     selectedStepIndex = steps.length ? 0 : -1;
     loadedFile = fileName || '';
@@ -1081,6 +1112,7 @@
   }
 
   async function refreshSavedTests(prefer) {
+    if (window.roteiroRecarregarLista) window.roteiroRecarregarLista(); // a lista de "3. Rodar os testes" acompanha
     try {
       const res = await fetch('/api/tests');
       if (!res.ok) return;
@@ -1148,7 +1180,7 @@
     selectedStepIndex = -1;
     loadedFile = '';
     somenteLeitura = '';
-    testNameInput.value = 'meu-roteiro';
+    testNameInput.value = '';
     mostrarAviso();
     renderList();
     generateCode();
@@ -1158,7 +1190,7 @@
   // ---------- Iniciar ----------
   renderList();
   generateCode();
-  refreshSavedTests().then(() => loadSelected());
+  refreshSavedTests();
 })();
 </script>
 <script>
@@ -1174,12 +1206,13 @@
       const files = (data.files || []).filter((f) => f.engine === 'playwright');
       const marcados = new Set(Array.from(listEl.querySelectorAll('input:checked')).map((c) => c.value));
       const primeira = !listEl.children.length;
+      const conhecidos = new Set(Array.from(listEl.querySelectorAll('input[type=checkbox]')).map((c) => c.value));
       listEl.innerHTML = files.length ? '' : '<div class="step" style="color:#94a3b8">Nenhum teste salvo ainda.</div>';
       files.forEach((f) => {
         const row = document.createElement('label');
         row.className = 'step';
         row.style.cssText = 'cursor:pointer;margin:0;color:#e2e8f0;';
-        const on = primeira || marcados.has(f.name);
+        const on = primeira || marcados.has(f.name) || !conhecidos.has(f.name); // teste novo já vem marcado
         row.innerHTML = '<input type="checkbox" ' + (on ? 'checked' : '') + ' value="' + esc(f.name) + '" style="display:inline;width:auto;margin:0;" /> ' + esc(f.name.replace(/\.spec\.js$/, '')) + (f.semVerificacao ? ' <span class="badge" style="color:#f59e0b" title="Este teste só clica e não confere o resultado">⚠ sem verificação</span>' : '');
         listEl.appendChild(row);
       });
@@ -1409,7 +1442,8 @@
     const a = amb.ambientes[amb.atual] || {};
     const texto = a.url
       ? 'Rodando no ambiente "' + amb.atual + '": ' + a.url
-      : '⚠ O ambiente "' + amb.atual + '" ainda não tem URL. Preencha a "URL do sistema" em 1. Configuração.';
+      : '⚠ O ambiente "' + amb.atual + '" ainda não tem URL. Preencha a "URL do sistema" em 1. Ambiente.';
+    urlEl.classList.toggle('falta', !a.url);
     document.querySelectorAll('.ambResumo').forEach((el) => { el.textContent = texto; });
   }
 
@@ -1488,8 +1522,17 @@
 
   carregarAmbientes();
 
+  window.roteiroRecarregarLista = loadList;
   loadList();
   setInterval(loadList, 15000);
+
+  // Texto de ajuda fica cinza; só o que pede ação (aviso, erro, falta algo) fica laranja.
+  const PEDE_ACAO = /^⚠|não (consegui|foi possível|vale|tem URL|encontrei)|ainda não tem|Falta|inválid|cancelad|Preencha|Dê um nome|Já existe|Use o endereço/i;
+  function marcarAlertas() {
+    document.querySelectorAll('.status').forEach((el) => el.classList.toggle('alerta', PEDE_ACAO.test(el.textContent.trim())));
+  }
+  new MutationObserver(marcarAlertas).observe(document.body, { childList: true, characterData: true, subtree: true });
+  marcarAlertas();
 })();
 </script>
 <script>
