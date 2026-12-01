@@ -1116,6 +1116,33 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // Excluir um teste: antes de apagar, guarda uma cópia em .roteiro/backup (dá para recuperar).
+  if (req.method === 'POST' && url.pathname === '/api/tests/delete') {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    let body;
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    } catch {
+      send(res, 400, 'JSON inválido', 'text/plain; charset=utf-8');
+      return;
+    }
+    const fileName = safeName(body.fileName);
+    if (!fileName) {
+      send(res, 400, 'Nome inválido', 'text/plain; charset=utf-8');
+      return;
+    }
+    const dest = path.join(playwrightDir, fileName);
+    if (!fs.existsSync(dest)) {
+      send(res, 404, 'Teste não encontrado', 'text/plain; charset=utf-8');
+      return;
+    }
+    const backup = backupSeExistir(dest);
+    fs.unlinkSync(dest);
+    send(res, 200, JSON.stringify({ excluido: fileName, backup }), 'application/json; charset=utf-8');
+    return;
+  }
+
   if (req.method === 'GET' && url.pathname === '/api/run') {
     send(res, 200, JSON.stringify(runState), 'application/json; charset=utf-8');
     return;

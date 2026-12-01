@@ -160,6 +160,7 @@
   <div class="actions" style="margin-top:8px;">
     <button id="reloadTest" class="primary" type="button">Recarregar para editar</button>
     <button id="newTest" class="secondary" type="button">Novo teste (limpar)</button>
+    <button id="deleteTest" class="danger" type="button">Excluir teste</button>
   </div>
   <div id="aviso" class="warn" style="display:none;"></div>
 
@@ -1186,6 +1187,30 @@
 
   on(reloadTest, 'click', () => loadSelected());
 
+  // Excluir teste (usado aqui e na lista de "3. Rodar os testes"). Guarda cópia em .roteiro/backup.
+  async function excluirTeste(fileName) {
+    const nome = String(fileName || '').replace(/\.spec\.js$/, '');
+    if (!nome) { status.textContent = 'Escolha um teste para excluir.'; return; }
+    if (!window.confirm('Excluir o teste "' + nome + '"?\n\nUma cópia fica guardada em .roteiro/backup, caso precise recuperar.')) return;
+    try {
+      const res = await fetch('/api/tests/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fileName }) });
+      if (!res.ok) { status.textContent = 'Não consegui excluir: ' + (await res.text()); return; }
+      if (loadedFile === fileName) {
+        steps = []; selectedStepIndex = -1; loadedFile = ''; somenteLeitura = ''; testNameInput.value = '';
+        mostrarAviso(); renderList(); generateCode();
+      }
+      status.textContent = 'Teste "' + nome + '" excluído. Cópia guardada em .roteiro/backup.';
+      refreshSavedTests();
+    } catch (err) {
+      status.textContent = 'Recarregue esta página em http://127.0.0.1:4173.';
+    }
+  }
+  window.roteiroExcluirTeste = excluirTeste;
+  on(document.getElementById('deleteTest'), 'click', () => {
+    const picked = savedTests.value;
+    excluirTeste(picked.indexOf('|') >= 0 ? picked.slice(picked.indexOf('|') + 1) : '');
+  });
+
   on(newTest, 'click', () => {
     steps = [];
     selectedStepIndex = -1;
@@ -1224,7 +1249,11 @@
         row.className = 'step';
         row.style.cssText = 'cursor:pointer;margin:0;color:#e2e8f0;';
         const on = primeira || marcados.has(f.name) || !conhecidos.has(f.name); // teste novo já vem marcado
-        row.innerHTML = '<input type="checkbox" ' + (on ? 'checked' : '') + ' value="' + esc(f.name) + '" style="display:inline;width:auto;margin:0;" /> ' + esc(f.name.replace(/\.spec\.js$/, '')) + (f.semVerificacao ? ' <span class="badge" style="color:#f59e0b" title="Este teste só clica e não confere o resultado">⚠ sem verificação</span>' : '');
+        row.innerHTML = '<input type="checkbox" ' + (on ? 'checked' : '') + ' value="' + esc(f.name) + '" style="display:inline;width:auto;margin:0;" /> ' + esc(f.name.replace(/\.spec\.js$/, '')) + (f.semVerificacao ? ' <span class="badge" style="color:#f59e0b" title="Este teste só clica e não confere o resultado">⚠ sem verificação</span>' : '') + ' <button type="button" class="quiet" data-excluir="' + esc(f.name) + '" style="margin-left:auto;min-height:28px;padding:0 10px;" title="Excluir este teste">Excluir</button>';
+        row.querySelector('[data-excluir]').addEventListener('click', (ev) => {
+          ev.preventDefault(); ev.stopPropagation();
+          if (window.roteiroExcluirTeste) window.roteiroExcluirTeste(f.name);
+        });
         listEl.appendChild(row);
       });
     } catch (e) {

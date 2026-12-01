@@ -86,6 +86,7 @@ O gravador escreve o teste de um jeito que o editor de passos nem sempre consegu
 
 - Se você tentar salvar, gravar ou importar com o **nome de um teste que já existe**, o Roteiro pergunta antes de substituir.
 - Toda vez que um teste é substituído, a versão anterior fica guardada em `.roteiro/backup/` (as 10 últimas de cada teste). Para recuperar, copie o arquivo `.bak` de volta para `tests/e2e/gravados/` com o nome `.spec.js`.
+- **Excluir teste**: o botão **Excluir** na lista de "3. Rodar os testes" (ou **Excluir teste** em "Avançado") pede confirmação e guarda uma cópia em `.roteiro/backup/` antes de apagar.
 
 ## Ambientes: o mesmo teste em local, QA, homologação...
 
