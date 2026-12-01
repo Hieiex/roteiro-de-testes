@@ -22,7 +22,7 @@ Pelo terminal, se preferir: `npm install`, `npx playwright install chromium` e `
 
 ## Criar um teste
 
-1. Em **1. Configuração**, informe a **URL do sistema** e, se o teste precisar de login, o **e-mail** e a **senha**. Eles ficam só no seu computador (`credenciais.json`), nunca dentro dos testes.
+1. Em **1. Configuração**, escolha o **ambiente** (veja "Ambientes" abaixo), informe a **URL do sistema** e, se o teste precisar de login, o **e-mail** e a **senha**. Eles ficam só no seu computador (`ambientes.json`), nunca dentro dos testes.
 2. Dê um **nome** ao teste (por exemplo `login-valido`).
 3. Clique em **Gravar no Chrome**. Uma janela abre: use o sistema normalmente. Ao **fechar a janela**, o teste fica salvo e já aparece carregado abaixo.
    - Outra opção: exporte a gravação do **Recorder** do Chrome (DevTools) e importe o arquivo em "Ou importe a exportação...".
@@ -41,6 +41,20 @@ O gravador escreve o teste de um jeito que o editor de passos nem sempre consegu
 
 - Se você tentar salvar, gravar ou importar com o **nome de um teste que já existe**, o Roteiro pergunta antes de substituir.
 - Toda vez que um teste é substituído, a versão anterior fica guardada em `.roteiro/backup/` (as 10 últimas de cada teste). Para recuperar, copie o arquivo `.bak` de volta para `tests/e2e/gravados/` com o nome `.spec.js`.
+
+## Ambientes: o mesmo teste em local, QA, homologação...
+
+Um **ambiente** é um lugar onde o sistema roda, com a sua própria **URL**, **e-mail** e **senha**. Por exemplo: `local` (http://localhost:3000) e `qa` (https://ambiente-qa.com.br).
+
+- Em **1. Configuração**, use a lista **Ambiente** para escolher onde os testes vão rodar. **+ Novo ambiente** cria outro; **Excluir este** remove.
+- Acima dos botões de rodar, o Roteiro mostra sempre **"Rodando no ambiente ...: URL"**, para ninguém rodar no lugar errado sem perceber. O resultado do lote também diz em qual ambiente rodou.
+- **Os testes não guardam o endereço do sistema.** Ao salvar ou gravar, o Roteiro troca `http://localhost:3000/login` por `/login`. Na hora de rodar, o Playwright completa com a URL do ambiente escolhido. Por isso **o mesmo arquivo de teste vale para todos os ambientes**: quem desenvolve grava no `local`, e quem testa roda o mesmo arquivo no `qa`, só trocando a lista.
+- O e-mail e a senha seguem a mesma ideia: cada ambiente tem os seus e o teste usa os do ambiente escolhido.
+- A troca do endereço acontece em testes novos e também nos que já existem na pasta, quando você preenche a URL de um ambiente (a versão anterior fica em `.roteiro/backup/`). Endereços de **outros** sites (login externo, por exemplo) não são mexidos.
+- Se o ambiente não tem URL e o teste precisa dela, o Roteiro avisa antes de rodar.
+- A máquina de quem testa precisa **alcançar** o ambiente (VPN, rede da empresa) e confiar no certificado HTTPS dele.
+
+Pelo terminal, o `npm run e2e` usa o ambiente que está escolhido na tela. Para forçar outro: `TESTE_URL=https://ambiente-qa.com.br npm run e2e` (no Windows, `set TESTE_URL=...` antes).
 
 ## Rodar um teste
 
@@ -72,7 +86,7 @@ Pelo terminal, também dá para rodar todos os testes gravados: `npm run e2e`.
 | O quê | Onde | Vai para o Git? |
 |---|---|---|
 | Testes gravados | `tests/e2e/gravados/*.spec.js` | Não |
-| E-mail e senha | `credenciais.json` | Não |
+| Ambientes (URL, e-mail e senha) | `ambientes.json` | Não |
 | Cópias de segurança dos testes | `.roteiro/backup/` | Não |
 | Prints e vídeos das falhas | `test-results/` | Não |
 
@@ -87,11 +101,13 @@ O Roteiro só aceita pedidos feitos pela própria página dele, aberta em `http:
 - **Aviso amarelo "gravado no Chrome... só para rodar"**: é esperado, veja "Testes gravados no Chrome: só leitura" acima.
 - **Apaguei ou sobrescrevi um teste sem querer**: procure a cópia em `.roteiro/backup/`.
 - **"Já existe um teste em execução"**: espere o atual terminar ou feche a janela de gravação.
-- **"Não consegui abrir o endereço"**: confira se o sistema está no ar e se a URL está certa.
+- **"Não consegui abrir o endereço"**: confira se o sistema está no ar, se a URL do **ambiente** está certa e se você está na rede/VPN que alcança esse ambiente.
+- **"O ambiente ... não tem URL"**: preencha a "URL do sistema" em 1. Configuração. Ela precisa começar com `http://` ou `https://`.
 - **O Chrome não abre para gravar**: rode `npx playwright install chromium` e tente de novo.
 - **Porta 4173 ocupada**: feche o outro Roteiro aberto, ou use outra porta (`PORT=4180 npm start`; no Windows, `set PORT=4180` e depois `npm start`).
 
 ## Variáveis (opcional)
 
 - `PORT`: porta do Roteiro (padrão 4173).
+- `TESTE_URL`: força a URL do sistema (sobrepõe o ambiente escolhido), útil no terminal ou em automações.
 - `PW_RETRIES`: tentativas extras quando um teste falha (padrão 1; no modo visual é 0).

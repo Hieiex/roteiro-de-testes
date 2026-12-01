@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { lerAmbientes, gravarAmbientes, aplicarAmbienteNoProcesso, origemDe } from './ambientes.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const playwrightDir = path.join(root, 'tests', 'e2e', 'gravados');
@@ -99,9 +100,8 @@ function browserEnv(headed) {
   const env = { ...process.env };
   if (headed) env.PW_VER = '1';
   else delete env.PW_VER;
-  const creds = readCreds();
-  env.TESTE_EMAIL = creds.email;
-  env.TESTE_SENHA = creds.senha;
+  // O ambiente escolhido na tela (URL + login) vale para esta execução.
+  aplicarAmbienteNoProcesso(env, true);
   env.PLAYWRIGHT_JSON_OUTPUT_NAME = jsonOut;
   const configured = env.PLAYWRIGHT_BROWSERS_PATH;
   if (!configured) return env;
@@ -123,42 +123,26 @@ function browserEnv(headed) {
 
 let runState = { status: 'idle', code: null, log: '', kind: 'test', results: null };
 
-// ---------- Credenciais (ficam fora dos testes) ----------
-const credFile = path.join(root, 'credenciais.json');
+// ---------- Ambientes: URL e login ficam fora dos testes ----------
 const stateDir = path.join(root, '.roteiro');
 fs.mkdirSync(stateDir, { recursive: true });
-
-function readCreds() {
-  try {
-    const data = JSON.parse(fs.readFileSync(credFile, 'utf8'));
-    return { email: String(data.email || ''), senha: String(data.senha || '') };
-  } catch {
-    return { email: '', senha: '' };
-  }
-}
-
-function writeCreds(creds) {
-  const data = { email: String(creds.email || ''), senha: String(creds.senha || '') };
-  fs.writeFileSync(credFile, JSON.stringify(data, null, 2), 'utf8');
-}
 
 function escapeRegExp(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// Troca e-mail/senha escritos no código por variáveis lidas de credenciais.json.
+// Troca e-mail/senha escritos no código por variáveis (vale para qualquer ambiente cadastrado).
 function externalizeCredentials(code) {
   let out = String(code);
   if (!out.includes("from '@playwright/test'")) return out;
-  const creds = readCreds();
+  const todos = Object.values(lerAmbientes().ambientes);
   const swap = (value, name) => {
     if (!value) return;
     const literal = escapeRegExp(jsLiteral(value));
     const re = new RegExp("(\\.fill\\((?:[^\\n]*?,\\s*)?)'" + literal + "'(\\s*\\))", 'g');
     out = out.replace(re, '$1' + name + '$2');
   };
-  swap(creds.email, 'EMAIL');
-  swap(creds.senha, 'PASSWORD');
+  todos.forEach((amb) => { swap(amb.email, 'EMAIL'); swap(amb.senha, 'PASSWORD'); });
   out = out.replace(/^const EMAIL = .*\r?\n/m, '').replace(/^const PASSWORD = .*\r?\n/m, '');
   const decl = [];
   if (/\bEMAIL\b/.test(out)) decl.push("const EMAIL = process.env.TESTE_EMAIL ?? '';");
@@ -169,11 +153,32 @@ function externalizeCredentials(code) {
   return out;
 }
 
+// Tira o endereço do sistema de dentro do teste: 'http://localhost:3000/login' vira '/login'.
+// Na hora de rodar, o Playwright completa com a URL do ambiente escolhido (baseURL).
+function externalizeUrls(code) {
+  let out = String(code);
+  if (!out.includes("from '@playwright/test'")) return out;
+  const origens = new Set(Object.values(lerAmbientes().ambientes).map((amb) => origemDe(amb.url)).filter(Boolean));
+  origens.forEach((origem) => {
+    const re = new RegExp('([\'"`])' + escapeRegExp(origem) + '(?=[/?#\'"`])', 'gi');
+    out = out.replace(re, '$1');
+  });
+  // 'http://sistema.com' sozinho virou '' -> a raiz do sistema.
+  return out.replace(/(goto\(\s*)(['"`])\2/g, '$1$2/$2');
+}
+
+function normalizeSpec(code) {
+  return externalizeUrls(externalizeCredentials(code));
+}
+
 function scrubFile(file) {
   try {
     const before = fs.readFileSync(file, 'utf8');
-    const after = externalizeCredentials(before);
-    if (after !== before) fs.writeFileSync(file, after, 'utf8');
+    const after = normalizeSpec(before);
+    if (after !== before) {
+      backupSeExistir(file);
+      fs.writeFileSync(file, after, 'utf8');
+    }
   } catch {
     // arquivo ausente: nada a fazer
   }
@@ -250,6 +255,12 @@ function explicarMotivo(message) {
   const m = stripAnsi(message);
   if (/ERR_CONNECTION_REFUSED|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION_TIMED_OUT|ERR_INTERNET_DISCONNECTED/.test(m)) {
     return 'Não consegui abrir o endereço. Confira se o sistema está no ar e se a internet está ok.';
+  }
+  if (/invalid URL|Cannot navigate to invalid URL/.test(m)) {
+    return 'O teste abre uma página sem endereço completo e o ambiente escolhido não tem URL. Preencha a "URL do sistema" em 1. Configuração.';
+  }
+  if (/ERR_CERT|ERR_SSL|certificate/i.test(m)) {
+    return 'O certificado HTTPS do sistema não é confiável neste computador. Peça ao TI para instalar o certificado ou use o endereço correto do ambiente.';
   }
   if (/strict mode violation/.test(m)) {
     return 'Mais de um elemento da tela combina com esse passo, e o teste não sabe qual escolher. Grave de novo clicando em algo mais específico.';
@@ -328,6 +339,8 @@ function summarizeReport() {
   (report.suites || []).forEach(walk);
   return {
     items,
+    ambiente: runState.ambiente || '',
+    ambienteUrl: runState.ambienteUrl || '',
     total: items.length,
     passed: items.filter((i) => i.status === 'passed' || i.status === 'flaky').length,
     failed: items.filter((i) => i.status === 'failed').length,
@@ -346,9 +359,25 @@ async function readJson(req, res) {
   }
 }
 
+// Testes salvos pelo Roteiro usam endereços relativos ('/login'): sem a URL do ambiente não há onde abrir.
+function faltaUrlDoAmbiente(files) {
+  const amb = lerAmbientes();
+  if (origemDe(amb.ambientes[amb.atual].url)) return '';
+  const relativo = files.some((rel) => {
+    try { return /goto\(\s*['"`]\//.test(fs.readFileSync(path.join(root, rel), 'utf8')); } catch { return false; }
+  });
+  return relativo ? 'O ambiente "' + amb.atual + '" não tem URL. Preencha a "URL do sistema" em 1. Configuração e rode de novo.' : '';
+}
+
 function startTestRun(res, engine, files, headed, workers) {
+  const semUrl = faltaUrlDoAmbiente(files);
+  if (semUrl) {
+    send(res, 400, semUrl, 'text/plain; charset=utf-8');
+    return;
+  }
+  const ambiente = lerAmbientes();
   const args = ['playwright', 'test', ...files, '--reporter=list,json', '--workers=' + workers, ...(headed ? ['--headed'] : [])];
-  runState = { status: 'running', code: null, log: '', kind: 'test', engine, results: null };
+  runState = { status: 'running', code: null, log: '', kind: 'test', engine, results: null, ambiente: ambiente.atual, ambienteUrl: origemDe(ambiente.ambientes[ambiente.atual].url) };
   try {
     running = spawn('npx', args, { cwd: root, shell: true, windowsHide: !headed, env: browserEnv(headed) });
   } catch (err) {
@@ -851,7 +880,7 @@ const server = http.createServer(async (req, res) => {
 
     const engine = engineOf(body.engine);
     const fileName = safeName(body.fileName, engine);
-    const code = externalizeCredentials(String(body.code || ''));
+    const code = normalizeSpec(String(body.code || ''));
     const recognizable = code.includes("from '@playwright/test'");
     if (!fileName || !recognizable || code.length > 200000) {
       send(res, 400, 'Nome ou código inválido.', 'text/plain; charset=utf-8');
@@ -902,17 +931,17 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (req.method === 'GET' && url.pathname === '/api/credenciais') {
-    send(res, 200, JSON.stringify(readCreds()), 'application/json; charset=utf-8');
+  if (req.method === 'GET' && url.pathname === '/api/ambientes') {
+    send(res, 200, JSON.stringify(lerAmbientes()), 'application/json; charset=utf-8');
     return;
   }
 
-  if (req.method === 'POST' && url.pathname === '/api/credenciais') {
+  if (req.method === 'POST' && url.pathname === '/api/ambientes') {
     const body = await readJson(req, res);
     if (!body) return;
-    writeCreds(body);
+    const salvo = gravarAmbientes(body);
     scrubAllSpecs();
-    send(res, 200, JSON.stringify({ ok: true }), 'application/json; charset=utf-8');
+    send(res, 200, JSON.stringify(salvo), 'application/json; charset=utf-8');
     return;
   }
 
@@ -973,7 +1002,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const backup = backupSeExistir(dest);
-    fs.writeFileSync(dest, externalizeCredentials(code), 'utf8');
+    fs.writeFileSync(dest, normalizeSpec(code), 'utf8');
     const relative = path.relative(root, dest).split(path.sep).join('/');
     send(res, 200, JSON.stringify({ path: relative, fileName, engine: 'playwright', backup }), 'application/json; charset=utf-8');
     return;

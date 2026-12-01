@@ -1,4 +1,8 @@
 import { defineConfig } from '@playwright/test';
+import { aplicarAmbienteNoProcesso } from './ambientes.js';
+
+// Ambiente escolhido no Roteiro (URL e login). No terminal vale o mesmo, e TESTE_URL=... sobrepõe.
+aplicarAmbienteNoProcesso(process.env);
 
 const aoVivo = process.env.PW_VER === '1';
 
@@ -15,6 +19,8 @@ export default defineConfig({
   retries: aoVivo ? 0 : Number(process.env.PW_RETRIES ?? 1),
   reporter: 'list',
   use: {
+    // Os testes abrem '/login', '/painel'... e o Playwright completa com a URL do ambiente.
+    baseURL: process.env.TESTE_URL || undefined,
     // Esperas mais pacientes por clique/preenchimento e por carregamento de página.
     actionTimeout: 15000,
     navigationTimeout: 30000,

@@ -74,12 +74,20 @@
   <div id="aviso" class="warn" style="display:none;"></div>
   <label>Nome do arquivo</label>
   <input id="testName" value="meu-roteiro" />
+  <label>Ambiente (onde os testes vão rodar)</label>
+  <div class="actions" style="margin:0;">
+    <select id="ambiente" style="max-width:240px;"></select>
+    <button id="ambNovo" class="small" type="button">+ Novo ambiente</button>
+    <button id="ambExcluir" class="small danger" type="button">Excluir este</button>
+  </div>
+  <p class="status">Cada ambiente tem a sua própria URL, e-mail e senha (por exemplo: local, qa). O mesmo teste roda em qualquer um: é só trocar aqui.</p>
   <label>URL do sistema</label>
-  <input id="url" value="http://localhost:3000" />
+  <input id="url" placeholder="https://ambiente-qa.com.br" />
   <label>E-mail</label>
   <input id="email" placeholder="usuario@exemplo.com" />
   <label>Senha</label>
   <input id="senha" type="password" placeholder="••••••••" />
+  <p id="ambStatus" class="status"></p>
   <p class="status">No valor de um passo, use {{email}} e {{senha}} para aproveitar os campos acima.</p>
 </div>
 
@@ -129,6 +137,7 @@
     <button id="runQuiet" class="small" type="button">Rodar sem abrir</button>
     <button id="save" class="small" type="button">Salvar teste</button>
   </div>
+  <div class="ambResumo status"></div>
   <div id="status" class="status"></div>
   <div id="result" class="result pending">⏳ Aguardando execução...</div>
   <div id="log" class="runner-box" style="min-height:120px;white-space:pre-wrap;"></div>
@@ -137,6 +146,7 @@
 <div class="panel" id="batchPanel">
   <h2>4. Rodar em lote</h2>
   <p class="status">Marque os testes (só Playwright) e rode todos de uma vez. Ao final você vê quais passaram e quais falharam.</p>
+  <div class="ambResumo status"></div>
   <div class="actions" style="margin:10px 0;">
     <button id="batchAll" class="small" type="button">Marcar todos</button>
     <button id="batchNone" class="small" type="button">Desmarcar todos</button>
@@ -256,6 +266,16 @@
 
   function esc(s) {
     return (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  // 'https://sistema.com/login?x=1' -> '/login?x=1'. Sem URL válida, abre a raiz do sistema.
+  function caminhoDe(url) {
+    try {
+      const u = new URL(url);
+      return (u.pathname + u.search + u.hash) || '/';
+    } catch (e) {
+      return String(url || '').startsWith('/') ? url : '/';
+    }
   }
 
   function jsString(s) {
@@ -386,7 +406,7 @@
       result.textContent = '⏳ Aguardando execução...';
       return '';
     }
-    const url = urlInput.value.trim() || 'http://localhost:3000';
+    const url = urlInput.value.trim();
     const email = emailInput.value.trim();
     const senha = senhaInput.value.trim();
     const title = (testNameInput.value || 'roteiro').trim();
@@ -415,13 +435,13 @@
     const lines = [];
     lines.push("import { test, expect } from '@playwright/test';");
     lines.push("");
-    if (!hasOwnStart) lines.push("const BASE_URL = '" + jsString(url) + "';");
     if (email) lines.push("const EMAIL = process.env.TESTE_EMAIL ?? '';");
     if (senha) lines.push("const PASSWORD = process.env.TESTE_SENHA ?? '';");
     lines.push("");
     lines.push("test('" + jsString(title) + "', async ({ page }) => {");
     lines.push("  test.setTimeout(90000);");
-    if (!hasOwnStart) lines.push("  await page.goto(BASE_URL);");
+    // Endereço relativo: o Playwright completa com a URL do ambiente escolhido.
+    if (!hasOwnStart) lines.push("  await page.goto('" + jsString(caminhoDe(url)) + "');");
     if (steps.some((s) => s.type === 'preencher' && String(s.selector || '').startsWith('text='))) {
       lines.push("  async function preencherRotulo(rotulo, valor) {");
       lines.push("    const campo = page.getByLabel(rotulo).first();");
@@ -667,7 +687,7 @@
         result.textContent = item && item.semVerificacao
           ? 'Teste passou, mas ele não verifica nada. Adicione um passo "Verificar que aparece o texto" para ter certeza de que a tela está certa.'
           : 'Teste passou.';
-        status.textContent = 'Concluído.';
+        status.textContent = 'Concluído' + (data.ambiente ? ' no ambiente "' + data.ambiente + '".' : '.');
         return;
       }
       if (data.status === 'failed' || data.status === 'error') {
@@ -683,6 +703,7 @@
   }
 
   async function startRun(headed) {
+    if (window.roteiroSalvarAmbiente) await window.roteiroSalvarAmbiente();
     // Teste gravado que o editor não entende: roda o arquivo como está, sem regerar.
     const saved = somenteLeitura ? { fileName: somenteLeitura, engine: 'playwright' } : await saveTest();
     if (!saved) return;
@@ -861,7 +882,11 @@
         if (quoted) loaded.name = quoted.value;
         return;
       }
-      if (line === 'await page.goto(BASE_URL);' || line.startsWith('test.setTimeout') || line === '});' || line === '') {
+      if (line === 'await page.goto(BASE_URL);') {
+        loaded.steps.push({ type: 'navegar', selector: loaded.url || '/', value: '', note: '' });
+        return;
+      }
+      if (line.startsWith('test.setTimeout') || line === '});' || line === '') {
         return;
       }
       if (line.startsWith('// NOTA:')) {
@@ -997,9 +1022,6 @@
   function applyLoaded(loaded, fileName) {
     if (loaded.engine) engineInput.value = loaded.engine;
     testNameInput.value = (loaded.name || fileName || 'roteiro').replace(/\.spec\.js$/i, '').replace(/\.cy\.js$/i, '');
-    if (loaded.url) urlInput.value = loaded.url;
-    if (loaded.email) emailInput.value = loaded.email;
-    if (loaded.senha) senhaInput.value = loaded.senha;
     steps = loaded.steps;
     selectedStepIndex = steps.length ? 0 : -1;
     loadedFile = fileName || '';
@@ -1129,7 +1151,7 @@
     const ok = r.failed === 0 && r.total > 0;
     summary.style.display = 'block';
     summary.className = 'result ' + (ok ? 'pass' : 'fail');
-    summary.textContent = r.total + ' teste(s): ' + r.passed + ' passou(aram), ' + r.failed + ' falhou(aram)' + (r.skipped ? ', ' + r.skipped + ' ignorado(s)' : '') + '.';
+    summary.textContent = r.total + ' teste(s): ' + r.passed + ' passou(aram), ' + r.failed + ' falhou(aram)' + (r.skipped ? ', ' + r.skipped + ' ignorado(s)' : '') + '.' + (r.ambiente ? ' Ambiente: ' + r.ambiente + (r.ambienteUrl ? ' (' + r.ambienteUrl + ')' : '') + '.' : '');
     results.innerHTML = r.items.map((i) => {
       const good = i.status === 'passed' || i.status === 'flaky';
       const color = good ? '#22c55e' : i.status === 'skipped' ? '#f59e0b' : '#ef4444';
@@ -1163,6 +1185,7 @@
     const files = checks().filter((c) => c.checked).map((c) => c.value);
     if (!files.length) { summary.style.display = 'block'; summary.className = 'result pending'; summary.textContent = 'Marque pelo menos um teste.'; return; }
     runBtn.disabled = true;
+    if (window.roteiroSalvarAmbiente) await window.roteiroSalvarAmbiente();
     results.innerHTML = '';
     summary.style.display = 'block';
     summary.className = 'result pending';
@@ -1181,18 +1204,120 @@
     runBtn.disabled = false;
   };
 
-  // Credenciais: guardadas fora dos testes (credenciais.json)
-  const emailEl = $('email'), senhaEl = $('senha');
-  fetch('/api/credenciais').then((r) => r.json()).then((c) => {
-    if (c.email && !emailEl.value) emailEl.value = c.email;
-    if (c.senha && !senhaEl.value) senhaEl.value = c.senha;
-  }).catch(() => {});
-  const saveCreds = () => fetch('/api/credenciais', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: emailEl.value.trim(), senha: senhaEl.value })
-  }).catch(() => {});
-  emailEl.addEventListener('change', saveCreds);
-  senhaEl.addEventListener('change', saveCreds);
+  // Ambientes: URL, e-mail e senha de cada lugar onde os testes rodam (ficam em ambientes.json, só neste computador)
+  const urlEl = $('url'), emailEl = $('email'), senhaEl = $('senha');
+  const ambSel = $('ambiente'), ambStatus = $('ambStatus');
+  let amb = { atual: '', ambientes: {} };
+
+  function desenharAmbientes() {
+    ambSel.innerHTML = '';
+    Object.keys(amb.ambientes).forEach((nome) => {
+      const option = document.createElement('option');
+      option.value = nome;
+      option.textContent = nome;
+      ambSel.appendChild(option);
+    });
+    ambSel.value = amb.atual;
+    $('ambExcluir').disabled = Object.keys(amb.ambientes).length < 2;
+  }
+
+  function preencherCampos() {
+    const a = amb.ambientes[amb.atual] || { url: '', email: '', senha: '' };
+    urlEl.value = a.url;
+    emailEl.value = a.email;
+    senhaEl.value = a.senha;
+  }
+
+  function lerCampos() {
+    const a = amb.ambientes[amb.atual];
+    if (!a) return;
+    a.url = urlEl.value.trim();
+    a.email = emailEl.value.trim();
+    a.senha = senhaEl.value;
+  }
+
+  function atualizarResumo() {
+    const a = amb.ambientes[amb.atual] || {};
+    const texto = a.url
+      ? 'Rodando no ambiente "' + amb.atual + '": ' + a.url
+      : '⚠ O ambiente "' + amb.atual + '" ainda não tem URL. Preencha a "URL do sistema" em 1. Configuração.';
+    document.querySelectorAll('.ambResumo').forEach((el) => { el.textContent = texto; });
+  }
+
+  // lerDaTela=false quando os campos ainda mostram outro ambiente (troca de ambiente): não copiar para o novo.
+  async function salvarAmbientes(lerDaTela = true) {
+    if (lerDaTela) lerCampos();
+    const digitada = (amb.ambientes[amb.atual] || {}).url || '';
+    try {
+      const res = await fetch('/api/ambientes', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(amb)
+      });
+      if (res.ok) {
+        amb = await res.json();
+        const guardada = (amb.ambientes[amb.atual] || {}).url || '';
+        ambStatus.textContent = digitada && !guardada
+          ? 'Essa URL não vale. Use o endereço completo, começando com http:// ou https://.'
+          : 'Ambiente "' + amb.atual + '" salvo.';
+        if (digitada && !guardada) urlEl.focus();
+      }
+    } catch (e) {
+      ambStatus.textContent = 'Não foi possível salvar. Abra o Roteiro em http://127.0.0.1:4173.';
+    }
+    atualizarResumo();
+  }
+  window.roteiroSalvarAmbiente = () => salvarAmbientes(true);
+
+  async function carregarAmbientes() {
+    try {
+      amb = await (await fetch('/api/ambientes')).json();
+      desenharAmbientes();
+      preencherCampos();
+      atualizarResumo();
+    } catch (e) {
+      ambStatus.textContent = 'Abra o Roteiro em http://127.0.0.1:4173.';
+    }
+  }
+
+  [urlEl, emailEl, senhaEl].forEach((el) => el.addEventListener('change', () => salvarAmbientes(true)));
+
+  ambSel.addEventListener('change', async () => {
+    const destino = ambSel.value;
+    await salvarAmbientes();
+    amb.atual = destino;
+    await salvarAmbientes(false);
+    desenharAmbientes();
+    preencherCampos();
+    atualizarResumo();
+    ambStatus.textContent = 'Agora os testes rodam no ambiente "' + amb.atual + '".';
+  });
+
+  $('ambNovo').onclick = async () => {
+    const nome = (window.prompt('Nome do novo ambiente (ex.: qa, homologação, local):') || '').trim().slice(0, 40);
+    if (!nome) return;
+    if (amb.ambientes[nome]) { ambStatus.textContent = 'Já existe um ambiente chamado "' + nome + '".'; return; }
+    lerCampos();
+    amb.ambientes[nome] = { url: '', email: '', senha: '' };
+    amb.atual = nome;
+    desenharAmbientes();
+    preencherCampos();
+    await salvarAmbientes(false);
+    ambStatus.textContent = 'Ambiente "' + nome + '" criado. Preencha a URL do sistema e o login.';
+    urlEl.focus();
+  };
+
+  $('ambExcluir').onclick = async () => {
+    const nomes = Object.keys(amb.ambientes);
+    if (nomes.length < 2) return;
+    if (!window.confirm('Excluir o ambiente "' + amb.atual + '"? Os testes não são afetados.')) return;
+    delete amb.ambientes[amb.atual];
+    amb.atual = Object.keys(amb.ambientes)[0];
+    desenharAmbientes();
+    preencherCampos();
+    await salvarAmbientes(false);
+  };
+
+  carregarAmbientes();
 
   loadList();
   setInterval(loadList, 15000);
