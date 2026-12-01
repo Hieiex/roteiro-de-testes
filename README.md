@@ -18,7 +18,7 @@ cd roteiro-de-testes
 
 O iniciador confere tudo antes de abrir (Node, dependências, navegador de teste e porta) e só instala o que falta:
 
-- **Primeira vez:** instala as dependências e baixa um navegador de teste de cerca de 150 MB (leva alguns minutos).
+- **Primeira vez:** instala as dependências e baixa o navegador de teste (várias centenas de MB; ocupa cerca de 700 MB em disco; leva alguns minutos).
 - **Das próximas vezes:** não baixa nada, então **funciona sem internet** e abre em poucos segundos.
 - **Se algo falhar**, ele mostra o erro em português e explica o que fazer, por exemplo quando a rede da empresa ou o antivírus bloqueia o download.
 - **Se o Roteiro já estiver aberto** em outra janela, ele não tenta abrir outro: só abre o navegador nele.

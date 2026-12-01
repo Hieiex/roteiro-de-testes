@@ -166,7 +166,7 @@ function pedirDependenciasDoSistema() {
 
   // ---------- 4. Navegador ----------
   if (!navegadorInstalado()) {
-    dizer(['Baixando o navegador de teste (cerca de 150 MB, só na primeira vez)...']);
+    dizer(['Baixando o navegador de teste (ocupa cerca de 700 MB, só na primeira vez; pode levar alguns minutos)...']);
     const comDeps = process.platform === 'linux' && typeof process.getuid === 'function' && process.getuid() === 0;
     const r = executar('npx', ['playwright', 'install'].concat(comDeps ? ['--with-deps'] : []).concat(['chromium']));
     if (r.status !== 0) {
