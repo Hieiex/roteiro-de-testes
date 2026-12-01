@@ -5,6 +5,7 @@
 !.gitignore
 !.gitattributes
 !README.md
+!INSTALACAO.md
 !iniciar.bat
 !iniciar.sh
 !package.json
