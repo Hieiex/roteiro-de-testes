@@ -15,6 +15,25 @@ const { spawnSync } = require('child_process');
 const raiz = __dirname;
 const porta = Number(process.env.PORT) || 4173;
 const NODE_MINIMO = 20;
+const semPorta = process.argv.indexOf('--sem-porta') !== -1;        // usado pela atualização (o Roteiro está aberto de propósito)
+const forcarDeps = process.argv.indexOf('--instalar-deps') !== -1;  // a atualização trouxe pacotes novos
+
+// "Impressão digital" das dependências: se mudar depois de uma atualização, reinstala.
+const marcador = path.join(raiz, 'node_modules', '.roteiro-deps');
+function impressaoDasDeps() {
+  const crypto = require('crypto');
+  const h = crypto.createHash('sha1');
+  ['package.json', 'package-lock.json'].forEach(function (f) {
+    try { h.update(fs.readFileSync(path.join(raiz, f))); } catch (e) { /* sem o arquivo */ }
+  });
+  return h.digest('hex');
+}
+function lerMarcador() {
+  try { return fs.readFileSync(marcador, 'utf8').trim(); } catch (e) { return ''; }
+}
+function gravarMarcador() {
+  try { fs.writeFileSync(marcador, impressaoDasDeps(), 'utf8'); } catch (e) { /* sem permissão: segue */ }
+}
 
 function dizer(linhas) {
   console.log('');
@@ -103,7 +122,7 @@ function pedirDependenciasDoSistema() {
 }
 
 (async function () {
-  const estado = await verificarPorta();
+  const estado = semPorta ? 'livre' : await verificarPorta();
   if (estado === 'roteiro') {
     dizer(['O Roteiro já está aberto em http://127.0.0.1:' + porta + '. Vou abrir essa janela para você.']);
     process.exit(2);
@@ -124,15 +143,25 @@ function pedirDependenciasDoSistema() {
   }
 
   // ---------- 3. Dependências ----------
-  if (!fs.existsSync(path.join(raiz, 'node_modules', '@playwright', 'test', 'package.json'))) {
-    dizer(['Primeira vez: instalando dependências. Pode levar alguns minutos...']);
+  const temDeps = fs.existsSync(path.join(raiz, 'node_modules', '@playwright', 'test', 'package.json'));
+  const mudou = temDeps && lerMarcador() !== '' && lerMarcador() !== impressaoDasDeps();
+  if (!temDeps || forcarDeps || mudou) {
+    dizer([temDeps ? 'Atualizando as dependências. Pode levar alguns minutos...' : 'Primeira vez: instalando dependências. Pode levar alguns minutos...']);
     const r = executar('npm', ['install', '--no-audit', '--no-fund']);
     if (r.status !== 0) {
-      falhar([
-        'Falha ao instalar as dependências. Confira a internet ou o proxy da empresa.',
-        'Se o problema continuar, envie a mensagem acima para quem cuida do TI.',
-      ]);
+      if (!temDeps) {
+        falhar([
+          'Falha ao instalar as dependências. Confira a internet ou o proxy da empresa.',
+          'Se o problema continuar, envie a mensagem acima para quem cuida do TI.',
+        ]);
+      }
+      // Já havia uma instalação funcionando: segue com ela e avisa.
+      dizer(['Não consegui atualizar as dependências agora (sem internet?). Vou abrir com as que já estão aqui.']);
+    } else {
+      gravarMarcador();
     }
+  } else if (lerMarcador() === '') {
+    gravarMarcador();
   }
 
   // ---------- 4. Navegador ----------

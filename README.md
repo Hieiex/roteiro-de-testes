@@ -26,11 +26,38 @@ O iniciador confere tudo antes de abrir (Node, dependências, navegador de teste
 
 O Roteiro abre sozinho no navegador, em **http://127.0.0.1:4173**. Para encerrar, feche a janela preta do terminal.
 
+Para atualizar depois, veja **Atualizar o Roteiro** abaixo.
+
 Para só **conferir o que falta** sem instalar nada (útil para o TI): `node preparar.cjs --verificar`.
 
 No **Linux**, o navegador de teste precisa de bibliotecas do sistema. Se o iniciador avisar que faltam, rode uma vez `sudo npx playwright install-deps chromium`.
 
 Pelo terminal, se preferir: `npm install`, `npx playwright install chromium` e `npm start`.
+
+## Guia de uso de uma página
+
+Dentro do Roteiro, clique em **📖 Guia de uso** (ou abra `http://127.0.0.1:4173/guia`). É uma página só, em linguagem simples, feita para a QA: do abrir ao rodar, ler o resultado, atualizar e o que fazer quando algo dá errado. Pelo botão **Imprimir / salvar em PDF** dá para gerar um PDF para mandar.
+
+## Atualizar o Roteiro
+
+Quando sai uma versão nova, ninguém precisa baixar nem instalar nada à mão:
+
+1. Ao abrir o Roteiro, ele confere sozinho. Se houver novidade, aparece um aviso **🔔** no topo, com a lista do que mudou.
+2. Clique em **Atualizar agora**. Ele baixa a versão nova, reinicia sozinho e a página recarrega (menos de um minuto).
+3. Para conferir quando quiser: **Verificar atualização**, no topo. A versão em uso aparece ao lado.
+
+**Seus testes, ambientes, senhas e cópias de segurança não são mexidos** (eles não fazem parte do repositório). Se a atualização trouxer pacotes ou navegador novos, o Roteiro instala sozinho.
+
+Se o Roteiro não abrir, dê duplo clique em **`atualizar.bat`** (Mac/Linux: `./atualizar.sh`): faz a mesma coisa sem precisar da página. Ou, pelo terminal, `git pull` e abrir de novo.
+
+Requisitos: a cópia precisa ter sido baixada com **git clone** (como na instalação acima) e ter internet. Se a atualização disser que há arquivos da ferramenta alterados nesse computador, ela **não sobrescreve nada** e avisa; peça ajuda a quem mantém o Roteiro.
+
+### Para quem mantém o Roteiro: publicar uma atualização
+
+1. Faça o ajuste, teste e dê `git commit` e `git push` na branch `main`.
+2. Pronto. Na próxima vez que a QA abrir o Roteiro, o aviso **🔔** aparece, com a mensagem de cada commit como "novidade". **Escreva mensagens de commit que a QA entenda**, por exemplo "Passa a mostrar o motivo da falha em português", e não "fix parser".
+3. Se mudar `package.json` ou `package-lock.json`, a atualização reinstala as dependências sozinha.
+4. Evite reescrever o histórico (`push --force`). Se acontecer, a atualização ainda funciona: alinha com o GitHub e guarda a versão antiga numa branch local chamada `antes-da-atualizacao`.
 
 ## Criar um teste
 

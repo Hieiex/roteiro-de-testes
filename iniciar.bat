@@ -3,8 +3,11 @@ chcp 65001 >nul
 cd /d "%~dp0"
 title Roteiro
 
+rem O servidor sabe que foi aberto por este arquivo: depois de "Atualizar" ele se reinicia sozinho.
+set "ROTEIRO_LAUNCHER=1"
 if not defined PORT set "PORT=4173"
 
+:inicio
 rem ---------- 1. Node.js ----------
 where node >nul 2>nul
 if not errorlevel 1 goto node_ok
@@ -48,10 +51,21 @@ rem ---------- 3. Iniciar ----------
 echo.
 echo Abrindo o Roteiro em http://127.0.0.1:%PORT%
 echo Para encerrar, feche esta janela.
-if not defined ROTEIRO_SEM_NAVEGADOR start "" cmd /c "timeout /t 2 >nul & start http://127.0.0.1:%PORT%"
-node servidor.js
-pause
-exit /b 0
+if not defined ROTEIRO_SEM_NAVEGADOR if not defined ROTEIRO_REINICIO start "" cmd /c "timeout /t 2 >nul & start http://127.0.0.1:%PORT%"
+
+rem Este bloco e lido inteiro antes de rodar, de proposito: a atualizacao pode trocar este arquivo
+rem enquanto o servidor esta aberto, e o cmd se perderia se lesse linha a linha do arquivo novo.
+(
+  node servidor.js
+  if errorlevel 75 (
+    set "ROTEIRO_REINICIO=1"
+    echo.
+    echo Reiniciando com a atualizacao...
+    goto inicio
+  )
+  pause
+  exit /b 0
+)
 
 :ja_aberto
 rem O Roteiro ja esta rodando em outra janela: so abre o navegador nele.

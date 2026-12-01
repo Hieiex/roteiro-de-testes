@@ -1,7 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { lerAmbientes, gravarAmbientes, aplicarAmbienteNoProcesso, origemDe } from './ambientes.js';
 
@@ -856,6 +856,56 @@ function watchRun(child) {
   });
 }
 
+// ---------- Versão e atualização ----------
+// A atualização é feita por atualizar.cjs (git). Aqui só se acompanha e, no fim, o servidor se reinicia
+// (código 75): iniciar.bat / iniciar.sh percebem e abrem de novo já com a versão nova.
+const CODIGO_REINICIAR = 75;
+let atualizacao = { status: 'idle', log: '', resultado: null, reiniciando: false };
+
+function versaoAtual() {
+  let versao = '';
+  let commit = '';
+  try { versao = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version || ''; } catch { /* sem package.json */ }
+  try {
+    const r = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8', timeout: 5000, windowsHide: true });
+    if (r.status === 0) commit = String(r.stdout).trim();
+  } catch { /* sem git */ }
+  return { versao, commit, reinicioAutomatico: !!process.env.ROTEIRO_LAUNCHER };
+}
+
+function resultadoDoTexto(texto) {
+  const m = String(texto).match(/@@RESULTADO (.*)/);
+  if (!m) return null;
+  try { return JSON.parse(m[1]); } catch { return null; }
+}
+
+function textoLimpo(texto) {
+  return String(texto).split(/\r?\n/).filter((l) => !l.startsWith('@@RESULTADO')).join('\n').trim();
+}
+
+// Roda atualizar.cjs e devolve { resultado, log } (nunca rejeita).
+function executarAtualizar(args, aoReceber) {
+  return new Promise((resolve) => {
+    let log = '';
+    let child;
+    try {
+      child = spawn(process.execPath, ['atualizar.cjs', ...args], { cwd: root, windowsHide: true });
+    } catch (err) {
+      resolve({ resultado: { estado: 'erro', mensagem: err.message }, log: err.message });
+      return;
+    }
+    const limite = setTimeout(() => encerrarArvore(child), 20 * 60 * 1000);
+    const juntar = (c) => { log += c.toString(); if (aoReceber) aoReceber(log); };
+    child.stdout.on('data', juntar);
+    child.stderr.on('data', juntar);
+    child.on('error', (err) => { clearTimeout(limite); resolve({ resultado: { estado: 'erro', mensagem: err.message }, log }); });
+    child.on('exit', () => {
+      clearTimeout(limite);
+      resolve({ resultado: resultadoDoTexto(log) || { estado: 'erro', mensagem: 'A atualização terminou sem resposta.' }, log });
+    });
+  });
+}
+
 const server = http.createServer(async (req, res) => {
   const bloqueio = bloqueioDeSeguranca(req);
   if (bloqueio) {
@@ -867,6 +917,11 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && url.pathname === '/favicon.ico') {
     res.writeHead(204, { 'Cache-Control': 'no-store' });
     res.end();
+    return;
+  }
+
+  if (req.method === 'GET' && (url.pathname === '/guia' || url.pathname === '/guia.html')) {
+    send(res, 200, fs.readFileSync(path.join(root, 'guia.html')), 'text/html; charset=utf-8');
     return;
   }
 
@@ -995,6 +1050,47 @@ const server = http.createServer(async (req, res) => {
     const workers = headed ? 1 : Math.min(4, Math.max(1, Number(body.workers) || 2));
     startTestRun(res, 'playwright', files, headed, workers);
     if (runState.status === 'running') runState.lote = true;
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/versao') {
+    send(res, 200, JSON.stringify(versaoAtual()), 'application/json; charset=utf-8');
+    return;
+  }
+
+  // Só consulta (não altera nada): existe versão nova no GitHub?
+  if (req.method === 'GET' && url.pathname === '/api/atualizacao') {
+    const { resultado } = await executarAtualizar(['--verificar']);
+    send(res, 200, JSON.stringify(resultado), 'application/json; charset=utf-8');
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/atualizar') {
+    send(res, 200, JSON.stringify({ ...atualizacao, log: textoLimpo(atualizacao.log) }), 'application/json; charset=utf-8');
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/atualizar') {
+    if (running) {
+      send(res, 409, 'Espere o teste terminar (ou clique em Parar) antes de atualizar.', 'text/plain; charset=utf-8');
+      return;
+    }
+    if (atualizacao.status === 'running') {
+      send(res, 409, 'Já está atualizando.', 'text/plain; charset=utf-8');
+      return;
+    }
+    atualizacao = { status: 'running', log: '', resultado: null, reiniciando: false };
+    const estado = atualizacao;
+    executarAtualizar([], (log) => { estado.log = log; }).then(({ resultado, log }) => {
+      estado.log = log;
+      estado.resultado = resultado;
+      estado.status = resultado.estado === 'atualizado' ? 'atualizado' : resultado.estado === 'igual' ? 'igual' : 'erro';
+      if (estado.status === 'atualizado' && process.env.ROTEIRO_LAUNCHER) {
+        estado.reiniciando = true;
+        setTimeout(() => process.exit(CODIGO_REINICIAR), 2500);
+      }
+    });
+    send(res, 202, JSON.stringify({ started: true }), 'application/json; charset=utf-8');
     return;
   }
 

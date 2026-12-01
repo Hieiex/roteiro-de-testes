@@ -53,6 +53,8 @@
   .result.pass { background:#14532d; border:1px solid #22c55e; color:#22c55e; }
   .result.fail { background:#5c1a1a; border:1px solid #ef4444; color:#ef4444; }
   .result.pending { background:#3b2f1e; border:1px solid var(--amber); color:var(--amber); }
+  .barra { margin-top:6px; font-size:0.85rem; }
+  .barra a { color:#38bdf8; }
   footer { color:var(--muted); font-size:0.78rem; text-align:center; margin-top:20px; }
 </style>
 </head>
@@ -61,7 +63,12 @@
 <header>
   <h1>📝 Roteiro</h1>
   <p>Grave o teste, rode para ver funcionando e use <strong>4. Rodar em lote</strong> para executar vários de uma vez.</p>
+  <p class="barra"><a href="/guia" target="_blank">📖 Guia de uso</a> · <span id="versaoTxt"></span> ·
+    <button id="btnAtualizar" class="small" type="button" title="Confere se existe uma versão nova do Roteiro">Verificar atualização</button>
+    <span id="atuStatus" class="status"></span></p>
 </header>
+
+<div id="atuBanner" class="panel" style="display:none;border-color:#38bdf8;"></div>
 
 <div class="panel">
   <h2>1. Configuração</h2>
@@ -1428,6 +1435,103 @@
 
   loadList();
   setInterval(loadList, 15000);
+})();
+</script>
+<script>
+// Versão e atualização do Roteiro
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+  let commitAtual = '';
+  let ocupado = false;
+
+  async function mostrarVersao() {
+    try {
+      const v = await (await fetch('/api/versao')).json();
+      commitAtual = v.commit || '';
+      $('versaoTxt').textContent = 'Versão ' + (v.versao || '?') + (v.commit ? ' (' + v.commit + ')' : '');
+      return v;
+    } catch (e) { return null; }
+  }
+
+  function avisarNovidades(info) {
+    const lista = (info.novidades || []).map((n) => '<li>' + esc(n) + '</li>').join('');
+    $('atuBanner').innerHTML = '<b>🔔 Há uma atualização do Roteiro</b> (' + info.quantidade + ' novidade' + (info.quantidade > 1 ? 's' : '') + ').' +
+      (lista ? '<ul style="margin:6px 0 8px 20px;">' + lista + '</ul>' : '<br>') +
+      '<button id="atuAgora" class="primary small" type="button">Atualizar agora</button> <span class="status">Leva menos de um minuto. A página recarrega sozinha.</span>';
+    $('atuBanner').style.display = 'block';
+    $('atuAgora').onclick = atualizar;
+  }
+
+  async function verificar(manual) {
+    if (ocupado) return;
+    $('atuStatus').textContent = manual ? 'Consultando o GitHub...' : '';
+    try {
+      const info = await (await fetch('/api/atualizacao')).json();
+      if (info.estado === 'disponivel') {
+        $('atuStatus').textContent = '';
+        avisarNovidades(info);
+      } else if (info.estado === 'igual') {
+        $('atuBanner').style.display = 'none';
+        if (manual) $('atuStatus').textContent = '✔ Você já está na versão mais nova.';
+      } else if (manual) {
+        $('atuStatus').textContent = info.mensagem || 'Não consegui consultar o GitHub agora.';
+      }
+    } catch (e) {
+      if (manual) $('atuStatus').textContent = 'Não consegui consultar. Abra o Roteiro em http://127.0.0.1:4173.';
+    }
+  }
+
+  async function atualizar() {
+    if (ocupado) return;
+    ocupado = true;
+    const banner = $('atuBanner');
+    banner.style.display = 'block';
+    banner.innerHTML = '<b>Atualizando o Roteiro...</b> Não feche esta página.<div id="atuLog" class="runner-box" style="min-height:60px;margin-top:8px;"></div>';
+    const logEl = $('atuLog');
+    try {
+      const res = await fetch('/api/atualizar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      if (!res.ok) { banner.innerHTML = '<b>Não foi possível atualizar.</b> ' + esc(await res.text()); ocupado = false; return; }
+      let estado = null;
+      for (let i = 0; i < 1200; i++) {
+        await espera(1000);
+        estado = await (await fetch('/api/atualizar')).json();
+        logEl.textContent = estado.log || '';
+        if (estado.status !== 'running') break;
+      }
+      if (!estado || estado.status === 'running') { banner.innerHTML = '<b>A atualização está demorando.</b> Aguarde e recarregue a página.'; ocupado = false; return; }
+      if (estado.status === 'igual') { banner.innerHTML = '<b>✔ Você já está na versão mais nova.</b>'; ocupado = false; return; }
+      if (estado.status === 'erro') {
+        banner.className = 'warn';
+        banner.innerHTML = '<b>Não consegui atualizar.</b><br>' + esc((estado.resultado && estado.resultado.mensagem) || estado.log || '') +
+          '<br><span class="status">Se continuar, mande esta mensagem para quem mantém o Roteiro.</span>';
+        ocupado = false;
+        return;
+      }
+      if (!estado.reiniciando) {
+        banner.innerHTML = '<b>✔ Atualizado!</b> Feche a janela preta do Roteiro e abra de novo com o <b>iniciar.bat</b> para usar a versão nova.';
+        ocupado = false;
+        return;
+      }
+      banner.innerHTML = '<b>✔ Atualizado!</b> Reiniciando o Roteiro... a página recarrega sozinha.';
+      let caiu = false;
+      for (let i = 0; i < 120; i++) {
+        await espera(1000);
+        try {
+          const v = await (await fetch('/api/versao', { cache: 'no-store' })).json();
+          if (caiu || (v.commit && v.commit !== commitAtual)) { location.reload(); return; }
+        } catch (e) { caiu = true; }
+      }
+      banner.innerHTML = '<b>O Roteiro não voltou sozinho.</b> Abra o <b>iniciar.bat</b> de novo.';
+    } catch (e) {
+      banner.innerHTML = '<b>Perdi a conexão com o Roteiro.</b> Se ele reiniciou, recarregue a página.';
+    }
+    ocupado = false;
+  }
+
+  $('btnAtualizar').onclick = () => verificar(true);
+  mostrarVersao().then(() => verificar(false));
 })();
 </script>
 </body>

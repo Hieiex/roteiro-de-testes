@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Roteiro · Guia de uso (1 página)</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --line:#334155; --text:#e2e8f0; --muted:#94a3b8; --accent:#22c55e; --blue:#38bdf8; --amber:#f59e0b; --red:#ef4444; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--text); line-height:1.45; padding:20px; }
+  .folha { max-width:1040px; margin:0 auto; }
+  header { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; margin-bottom:12px; border-bottom:2px solid var(--accent); padding-bottom:8px; }
+  h1 { font-size:1.5rem; color:var(--accent); }
+  header p { color:var(--muted); font-size:0.9rem; }
+  .imprimir { background:var(--accent); color:#0f172a; border:0; border-radius:8px; padding:8px 14px; font-weight:700; cursor:pointer; white-space:nowrap; }
+  .grade { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .passo { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; break-inside:avoid; }
+  .passo h2 { font-size:0.95rem; margin-bottom:4px; display:flex; align-items:center; gap:8px; }
+  .n { flex:0 0 22px; height:22px; border-radius:50%; background:var(--accent); color:#0f172a; font-size:0.78rem; font-weight:800; display:flex; align-items:center; justify-content:center; }
+  .passo p, .passo li { font-size:0.84rem; color:#cbd5e1; }
+  .passo ol, .passo ul { margin:3px 0 3px 18px; }
+  b, strong { color:var(--text); }
+  .tec { font-family:Consolas,monospace; background:#0f172a; border:1px solid var(--line); border-radius:4px; padding:0 4px; font-size:0.8rem; }
+  .ok { color:var(--accent); font-weight:700; } .no { color:var(--red); font-weight:700; } .av { color:var(--amber); font-weight:700; }
+  .largo { grid-column:1 / -1; }
+  table { width:100%; border-collapse:collapse; font-size:0.82rem; }
+  td { padding:3px 6px; border-top:1px solid var(--line); vertical-align:top; color:#cbd5e1; }
+  td:first-child { width:38%; color:var(--text); font-weight:600; }
+  .dica { margin-top:4px; font-size:0.8rem; color:var(--muted); }
+  footer { margin-top:10px; font-size:0.76rem; color:var(--muted); text-align:center; }
+  a { color:var(--blue); }
+
+  @page { size:A4; margin:9mm; }
+  @media print {
+    body { background:#fff; color:#111; padding:0; font-size:8.6pt; }
+    .imprimir { display:none; }
+    header { border-bottom-color:#16a34a; margin-bottom:6px; padding-bottom:4px; }
+    h1 { color:#15803d; font-size:15pt; }
+    header p, .dica, footer { color:#444; }
+    .passo { background:#fff; border:1px solid #bbb; padding:6px 8px; }
+    .passo p, .passo li, td { color:#222; font-size:8.3pt; }
+    b, strong, td:first-child { color:#000; }
+    .tec { background:#f1f5f9; border-color:#ccc; }
+    .n { background:#16a34a; color:#fff; }
+    td { border-top-color:#ddd; padding:2px 5px; }
+    .grade { gap:6px; }
+    a { color:#1d4ed8; text-decoration:none; }
+  }
+  @media (max-width:760px) { .grade { grid-template-columns:1fr; } header { flex-direction:column; align-items:flex-start; } }
+</style>
+</head>
+<body>
+<div class="folha">
+  <header>
+    <div>
+      <h1>📝 Roteiro · guia rápido</h1>
+      <p>Grave um teste uma vez e rode quantas vezes quiser, sem escrever código.</p>
+    </div>
+    <button class="imprimir" type="button" onclick="window.print()">Imprimir / salvar em PDF</button>
+  </header>
+
+  <div class="grade">
+    <section class="passo">
+      <h2><span class="n">1</span> Abrir o Roteiro</h2>
+      <p>Dê duplo clique em <b>iniciar.bat</b>. O Roteiro abre no navegador, em <span class="tec">http://127.0.0.1:4173</span>. Para encerrar, <b>feche a janela preta</b>.</p>
+    </section>
+
+    <section class="passo">
+      <h2><span class="n">2</span> Escolher o ambiente</h2>
+      <p>Em <b>1. Configuração</b>, escolha o <b>Ambiente</b> (ex.: <i>qa</i>), confira a <b>URL do sistema</b> e preencha <b>e-mail</b> e <b>senha</b>. Cada ambiente guarda os seus. <b>Antes de rodar, leia a linha "Rodando no ambiente…"</b> para saber onde o teste vai bater.</p>
+    </section>
+
+    <section class="passo">
+      <h2><span class="n">3</span> Gravar um teste</h2>
+      <ol>
+        <li>Dê um <b>nome</b> ao teste (ex.: <span class="tec">login-valido</span>).</li>
+        <li>Clique em <b>Gravar no Chrome</b>.</li>
+        <li>Use o sistema normalmente, como no dia a dia.</li>
+        <li><b>Feche a janela</b>: o teste fica salvo.</li>
+      </ol>
+      <p class="dica">Se o nome já existir, o Roteiro <b>pergunta</b> antes de substituir (e guarda uma cópia).</p>
+    </section>
+
+    <section class="passo">
+      <h2><span class="n">4</span> Conferir de verdade</h2>
+      <p>Teste que só clica pode <b>passar com a tela errada</b>. Garanta que ele confere algo que só aparece quando deu certo (ex.: <i>Bem-vindo</i>):</p>
+      <ul>
+        <li><b>Gravando:</b> use os botões de <b>verificar (assert)</b> da barra do gravador.</li>
+        <li><b>Montando passos:</b> em <b>2. Passos</b>, adicione <i>Verificar que aparece o texto</i>.</li>
+      </ul>
+      <p class="dica">Teste gravado no Chrome mostra um aviso amarelo e roda exatamente como foi gravado (não é editado aqui).</p>
+    </section>
+
+    <section class="passo">
+      <h2><span class="n">5</span> Rodar um teste</h2>
+      <ul>
+        <li><b>Ver no navegador:</b> abre a janela e você acompanha cada passo.</li>
+        <li><b>Rodar sem abrir:</b> mais rápido, sem janela.</li>
+        <li><b>■ Parar:</b> interrompe na hora, se o teste travar.</li>
+      </ul>
+    </section>
+
+    <section class="passo">
+      <h2><span class="n">6</span> Rodar vários de uma vez</h2>
+      <p>Em <b>4. Rodar em lote</b>: marque os testes, escolha <b>Ver o navegador rodando</b> (um por vez) ou quantos rodam juntos, e clique em <b>Rodar selecionados</b>.</p>
+      <p><span class="ok">✔ passou</span> · <span class="no">✘ falhou</span> (mostra o passo e o motivo) · <span class="av">⚠ instável</span> (passou só na 2ª tentativa) · <span class="av">⚠ sem verificação</span></p>
+    </section>
+
+    <section class="passo largo">
+      <h2><span class="n">7</span> Quando um teste falha</h2>
+      <p>Clique em <b>Ver passo a passo</b>: abre a <b>linha do tempo do teste, com a tela em cada passo</b>, o erro em vermelho e as abas de rede e console. Há também o <b>print</b> e o <b>vídeo</b> da falha. Depois de corrigir, use <b>Rodar só os que falharam</b> para não refazer os que já passaram.</p>
+    </section>
+
+    <section class="passo">
+      <h2><span class="n">8</span> Atualizar o Roteiro</h2>
+      <p>Quando houver versão nova, aparece um aviso <b>🔔</b> no topo: clique em <b>Atualizar agora</b>. Ele baixa, reinicia sozinho e recarrega a página em menos de um minuto. <b>Seus testes e ambientes não mudam.</b></p>
+      <p class="dica">Dá para conferir quando quiser em <b>Verificar atualização</b>. Se o Roteiro não abrir: duplo clique em <b>atualizar.bat</b>.</p>
+    </section>
+
+    <section class="passo">
+      <h2><span class="n">9</span> Se algo der errado</h2>
+      <table>
+        <tr><td>"Já existe um teste em execução"</td><td>Clique em <b>■ Parar</b> ou feche a janela de gravação.</td></tr>
+        <tr><td>"Não consegui abrir o endereço"</td><td>Confira a URL do ambiente e se está na VPN/rede.</td></tr>
+        <tr><td>"O ambiente… não tem URL"</td><td>Preencha a URL em <b>1. Configuração</b>.</td></tr>
+        <tr><td>"Endereço não permitido"</td><td>Abra por <span class="tec">127.0.0.1:4173</span>.</td></tr>
+        <tr><td>Apaguei um teste sem querer</td><td>Há cópias em <span class="tec">.roteiro/backup</span>.</td></tr>
+      </table>
+    </section>
+  </div>
+
+  <footer>Seus testes ficam em <span class="tec">tests/e2e/gravados</span> · cópias de segurança em <span class="tec">.roteiro/backup</span> · e-mail e senha em <span class="tec">ambientes.json</span>. Nada disso vai para o GitHub.</footer>
+</div>
+</body>
+</html>

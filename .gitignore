@@ -11,6 +11,10 @@
 !package-lock.json
 !playwright.config.ts
 !servidor.js
+!atualizar.cjs
+!atualizar.bat
+!atualizar.sh
+!guia.html
 !preparar.cjs
 !ambientes.js
 !roteiro.html
