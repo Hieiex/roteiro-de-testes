@@ -103,7 +103,7 @@
   <div class="actions" style="margin:0;">
     <select id="ambiente" style="max-width:240px;"></select>
     <button id="ambNovo" class="secondary" type="button">+ Novo ambiente</button>
-    <button id="ambExcluir" class="quiet" type="button">Excluir este</button>
+    <button id="ambExcluir" class="quiet" type="button">Excluir ambiente</button>
   </div>
   <label>URL do sistema</label>
   <input id="url" placeholder="https://ambiente-qa.com.br" />
@@ -388,7 +388,7 @@
         <div class="step-num">${i + 1}</div>
         <div class="step-body">
           <div class="row">
-            <select class="st${i}" style="flex:0 0 140px;">
+            <select class="st${i}" style="flex:0 0 310px; max-width:100%;">
               <option value="navegar" ${s.type === 'navegar' ? 'selected' : ''}>Navegar até</option>
               <option value="preencher" ${s.type === 'preencher' ? 'selected' : ''}>Preencher campo</option>
               <option value="clicar" ${s.type === 'clicar' ? 'selected' : ''}>Clicar</option>
