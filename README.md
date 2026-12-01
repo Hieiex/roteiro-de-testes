@@ -73,9 +73,25 @@ Use o painel **4. Rodar em lote**, mais abaixo na página:
 3. Clique em **Rodar selecionados** e espere.
 4. No fim aparece o resumo, por exemplo **"5 teste(s): 4 passou(aram), 1 falhou(aram)"**, com uma linha por teste:
    - ✔ passou
-   - ✘ falhou: mostra **em qual passo falhou** e **o motivo em português**, com link para o **print** e o **vídeo** da falha. O "Detalhe técnico" tem a mensagem original.
+   - ✘ falhou: mostra **em qual passo falhou** e **o motivo em português**, com o botão **Ver passo a passo** e links para o **print** e o **vídeo** da falha. O "Detalhe técnico" tem a mensagem original.
    - ⚠ **passou só na 2ª tentativa**: o teste ou o sistema está instável.
    - ⚠ **sem verificação**: o teste não confere nada. Adicione "Verificar que aparece o texto".
+
+### Ver passo a passo (por que falhou)
+
+Em todo teste que falhou aparece o botão **Ver passo a passo**. Ele abre uma janela do **Trace Viewer do Playwright** com a linha do tempo do teste:
+
+- à esquerda, cada passo executado (clique, preenchimento, verificação). Clique em um passo para ver **como a tela estava naquele momento**, antes e depois;
+- o passo que falhou aparece em vermelho, com a mensagem do erro;
+- as abas **Rede** e **Console** mostram as chamadas do sistema e os erros do navegador, úteis para saber se o problema é do teste ou do sistema.
+
+Funciona também para um teste rodado sozinho em **3. Executar & Salvar**. O registro fica em `test-results/` e é apagado quando você roda de novo; se aparecer "Esse registro já foi apagado", rode o teste outra vez. Feche a janela do Trace Viewer quando terminar.
+
+### Rodar só os que falharam
+
+Depois de um lote com falhas aparece o botão **Rodar só os que falharam (N)**. Corrija o teste (ou o sistema) e clique nele: rodam apenas os que falharam, sem refazer os que já passaram. Quando todos passam, o botão some. Para uma conferência final, rode o lote completo.
+
+Se você fechar ou recarregar a página, o último resultado do lote volta sozinho, e se ele ainda estiver rodando o Roteiro retoma o acompanhamento.
 
 Só um lote ou teste roda por vez. Se um falhar, o Roteiro tenta mais uma vez automaticamente (no modo "Ver no navegador" não repete, para você ver o erro de primeira).
 

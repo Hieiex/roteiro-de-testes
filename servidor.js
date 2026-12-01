@@ -331,6 +331,7 @@ function summarizeReport() {
           error: status === 'failed' ? stripAnsi(err.message || '').slice(0, 800) : '',
           screenshot: pick('image/'),
           video: pick('video/'),
+          trace: (attach.find((a) => a.name === 'trace' && a.path) || {}).path ? relFromRoot(attach.find((a) => a.name === 'trace').path) : '',
         });
       });
     });
@@ -805,6 +806,18 @@ function recordingToSpec(source, title) {
   }
 }
 
+// Janelas do Trace Viewer abertas por este servidor: fecham junto com ele.
+const janelasDeTrace = new Set();
+
+function encerrar(child) {
+  try {
+    if (process.platform === 'win32') spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    else child.kill();
+  } catch { /* já encerrou */ }
+}
+process.on('exit', () => janelasDeTrace.forEach(encerrar));
+process.on('SIGINT', () => process.exit(0));
+
 function watchRun(child) {
   const append = (chunk) => { runState.log += chunk.toString(); };
   child.stdout.on('data', append);
@@ -965,6 +978,34 @@ const server = http.createServer(async (req, res) => {
     const headed = body.headed === true;
     const workers = headed ? 1 : Math.min(4, Math.max(1, Number(body.workers) || 2));
     startTestRun(res, 'playwright', files, headed, workers);
+    if (runState.status === 'running') runState.lote = true;
+    return;
+  }
+
+  // Abre o Trace Viewer do Playwright (linha do tempo da falha, com a tela em cada passo) numa janela.
+  if (req.method === 'POST' && url.pathname === '/api/trace') {
+    const body = await readJson(req, res);
+    if (!body) return;
+    const rel = String(body.path || '');
+    // O caminho vai para um comando de terminal: só aceita o formato exato que o Playwright gera.
+    if (!/^test-results\/[A-Za-z0-9_.\-\/]+\/trace\.zip$/.test(rel) || rel.includes('..')) {
+      send(res, 400, 'Caminho inválido.', 'text/plain; charset=utf-8');
+      return;
+    }
+    if (!fs.existsSync(path.join(root, rel))) {
+      send(res, 404, 'Esse registro já foi apagado por uma execução mais nova. Rode o teste de novo.', 'text/plain; charset=utf-8');
+      return;
+    }
+    try {
+      const child = spawn('npx', ['playwright', 'show-trace', rel], { cwd: root, shell: true, windowsHide: false, env: browserEnv(true), stdio: 'ignore' });
+      janelasDeTrace.add(child);
+      child.on('exit', () => janelasDeTrace.delete(child));
+      child.on('error', () => janelasDeTrace.delete(child));
+    } catch (err) {
+      send(res, 500, err.message, 'text/plain; charset=utf-8');
+      return;
+    }
+    send(res, 202, JSON.stringify({ aberto: true }), 'application/json; charset=utf-8');
     return;
   }
 

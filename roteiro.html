@@ -140,6 +140,10 @@
   <div class="ambResumo status"></div>
   <div id="status" class="status"></div>
   <div id="result" class="result pending">⏳ Aguardando execução...</div>
+  <div id="traceUnico" style="display:none;margin:8px 0;">
+    <button id="verTrace" class="amber small" type="button" title="Abre uma janela com a linha do tempo do teste e a tela em cada passo">Ver passo a passo</button>
+    <span id="traceUnicoMsg" class="status"></span>
+  </div>
   <div id="log" class="runner-box" style="min-height:120px;white-space:pre-wrap;"></div>
 </div>
 
@@ -157,6 +161,7 @@
   <select id="batchWorkers" style="max-width:120px;"><option>1</option><option selected>2</option><option>3</option><option>4</option></select>
   <div class="actions">
     <button id="batchRun" class="primary" type="button">Rodar selecionados</button>
+    <button id="batchFalhos" class="amber" type="button" style="display:none;">Rodar só os que falharam</button>
   </div>
   <div id="batchSummary" class="result pending" style="display:none;"></div>
   <div id="batchResults" style="margin-top:8px;"></div>
@@ -697,12 +702,19 @@
           ? 'O teste falhou' + (bad.passo ? ' em: ' + bad.passo : '') + '. ' + bad.motivo
           : 'O teste falhou. O detalhe está abaixo.';
         status.textContent = 'A execução terminou com erro.';
+        if (bad && bad.trace) {
+          const box = document.getElementById('traceUnico');
+          box.dataset.path = bad.trace;
+          document.getElementById('traceUnicoMsg').textContent = 'Abre a linha do tempo da falha, com a tela em cada passo.';
+          box.style.display = 'block';
+        }
         return;
       }
     }
   }
 
   async function startRun(headed) {
+    document.getElementById('traceUnico').style.display = 'none';
     if (window.roteiroSalvarAmbiente) await window.roteiroSalvarAmbiente();
     // Teste gravado que o editor não entende: roda o arquivo como está, sem regerar.
     const saved = somenteLeitura ? { fileName: somenteLeitura, engine: 'playwright' } : await saveTest();
@@ -1161,13 +1173,35 @@
       const extra = i.status === 'failed'
         ? '<div style="margin:6px 0;color:#fca5a5;">' + (i.passo ? '<b>Falhou em:</b> ' + esc(i.passo) + '<br>' : '') + esc(i.motivo) + '</div>' +
           '<details style="margin:4px 0;"><summary style="cursor:pointer;color:#94a3b8;font-size:0.8rem;">Detalhe técnico</summary><pre class="runner-box" style="min-height:0;margin:6px 0;">' + esc(i.error || 'Sem detalhe.') + '</pre></details>' +
+          (i.trace ? '<button class="amber small" type="button" data-trace="' + esc(i.trace) + '" title="Abre uma janela com a linha do tempo do teste e a tela em cada passo">Ver passo a passo</button> <span class="traceMsg status"></span> ' : '') +
           (i.screenshot ? '<a style="color:#38bdf8" target="_blank" href="' + arq(i.screenshot) + '">Ver print da falha</a> ' : '') +
           (i.video ? '<a style="color:#38bdf8" target="_blank" href="' + arq(i.video) + '">Ver vídeo</a>' : '')
         : '';
       return '<div style="border-bottom:1px solid #334155;padding:8px 4px;"><b style="color:' + color + '">' + mark + '</b> ' +
         esc(i.title) + ' <span class="badge">' + esc(i.file) + '</span> <span class="badge">' + (i.duration / 1000).toFixed(1) + 's</span>' + aviso + extra + '</div>';
     }).join('');
+    // "Rodar só os que falharam": lembra quais foram e mostra o botão.
+    falhos = r.items.filter((i) => i.status === 'failed').map((i) => i.file);
+    $('batchFalhos').style.display = falhos.length ? 'inline-block' : 'none';
+    $('batchFalhos').textContent = 'Rodar só os que falharam (' + falhos.length + ')';
   }
+
+  let falhos = [];
+
+  async function abrirTrace(caminho, msgEl) {
+    if (msgEl) msgEl.textContent = 'Abrindo...';
+    try {
+      const res = await fetch('/api/trace', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: caminho }) });
+      if (msgEl) msgEl.textContent = res.ok ? 'Abriu em uma nova janela (pode levar alguns segundos).' : await res.text();
+    } catch (e) {
+      if (msgEl) msgEl.textContent = 'Não foi possível abrir. Abra o Roteiro em http://127.0.0.1:4173.';
+    }
+  }
+  results.addEventListener('click', (ev) => {
+    const btn = ev.target.closest('[data-trace]');
+    if (btn) abrirTrace(btn.dataset.trace, btn.nextElementSibling);
+  });
+  $('verTrace').addEventListener('click', () => abrirTrace($('traceUnico').dataset.path, $('traceUnicoMsg')));
 
   async function poll() {
     const started = Date.now();
@@ -1181,10 +1215,19 @@
     }
   }
 
-  runBtn.onclick = async () => {
+  runBtn.onclick = () => {
     const files = checks().filter((c) => c.checked).map((c) => c.value);
     if (!files.length) { summary.style.display = 'block'; summary.className = 'result pending'; summary.textContent = 'Marque pelo menos um teste.'; return; }
+    return rodarLote(files);
+  };
+
+  $('batchFalhos').onclick = () => {
+    if (falhos.length) rodarLote(falhos.slice());
+  };
+
+  async function rodarLote(files) {
     runBtn.disabled = true;
+    $('batchFalhos').disabled = true;
     if (window.roteiroSalvarAmbiente) await window.roteiroSalvarAmbiente();
     results.innerHTML = '';
     summary.style.display = 'block';
@@ -1202,7 +1245,26 @@
       summary.textContent = 'Não foi possível iniciar. Abra por http://127.0.0.1:4173.';
     }
     runBtn.disabled = false;
-  };
+    $('batchFalhos').disabled = false;
+  }
+
+  // Voltou para a página (ou recarregou): mostra o último resultado, ou retoma o acompanhamento se ainda está rodando.
+  (async function retomar() {
+    try {
+      const data = await (await fetch('/api/run')).json();
+      if (data.kind !== 'test' || !data.lote) return;
+      if (data.status === 'running') {
+        runBtn.disabled = true;
+        summary.style.display = 'block';
+        summary.className = 'result pending';
+        summary.textContent = 'Há testes rodando. Acompanhando...';
+        await poll();
+        runBtn.disabled = false;
+      } else if (data.results && data.results.items) {
+        render(data.results);
+      }
+    } catch (e) { /* sem servidor: nada a retomar */ }
+  })();
 
   // Ambientes: URL, e-mail e senha de cada lugar onde os testes rodam (ficam em ambientes.json, só neste computador)
   const urlEl = $('url'), emailEl = $('email'), senhaEl = $('senha');
