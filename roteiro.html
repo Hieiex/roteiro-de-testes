@@ -16,12 +16,18 @@
   input, textarea, select { background:#0f172a; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:9px 11px; font-size:0.9rem; display:block; width:100%; max-width:460px; margin:6px 0; }
   input:focus, textarea:focus, select:focus { outline:2px solid var(--amber); }
   textarea { resize:vertical; min-height:58px; }
-  button { cursor:pointer; color:#0f172a; font-weight:600; border:none; border-radius:8px; padding:10px 14px; font-size:0.92rem; }
-  button.primary { background:var(--green); }
-  button.danger { background:var(--red); }
-  button.amber { background:var(--amber); }
-  button.blue { background:var(--blue); }
-  button.small { padding:6px 10px; font-size:0.8rem; }
+  /* Botões: UM tamanho para todos (mesma altura dos campos) e poucos papéis de cor.
+     padrão = neutro | .primary = ação principal (verde) | .amber = atenção/continuar | .danger = parar (vermelho cheio) | .quiet = excluir (contorno) */
+  button, .btn-guia, a.btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:38px; padding:0 16px; font:inherit; font-size:0.9rem; font-weight:600; line-height:1.2; border-radius:8px; cursor:pointer; text-decoration:none; white-space:nowrap; transition:filter .12s, background .12s; }
+  button, a.btn { color:var(--text); background:#334155; border:1px solid #475569; }
+  button:not(.primary):not(.amber):not(.danger):not(.quiet):hover:not(:disabled), a.btn:hover { background:#3f4f66; }
+  button.primary { background:var(--green); border-color:var(--green); color:#0f172a; }
+  button.amber { background:var(--amber); border-color:var(--amber); color:#0f172a; }
+  button.danger { background:var(--red); border-color:var(--red); color:#0f172a; }
+  button.primary:hover:not(:disabled), button.amber:hover:not(:disabled), button.danger:hover:not(:disabled) { filter:brightness(1.1); }
+  button.quiet { background:transparent; color:#fca5a5; border-color:#7f1d1d; }
+  button.quiet:hover:not(:disabled) { background:#450a0a; }
+  button:focus-visible, .btn-guia:focus-visible, a.btn:focus-visible { outline:2px solid var(--amber); outline-offset:2px; }
   button:disabled { opacity:0.5; cursor:not-allowed; }
   .step-list { border:1px solid var(--border); border-radius:8px; overflow:hidden; max-height:340px; overflow-y:auto; }
   .step { display:flex; gap:8px; padding:8px 10px; align-items:center; border-bottom:1px solid #334155; }
@@ -34,7 +40,9 @@
   .step-body .row input, .step-body .row select, .step-body .row textarea { max-width:240px; margin:2px 0; }
   .badge { font-size:0.68rem; padding:1px 6px; border-radius:5px; background:#475569; color:var(--muted); }
   .del { color:var(--red); cursor:pointer; font-size:1.1rem; line-height:1; }
-  .actions { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  .actions { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; align-items:center; }
+  .actions select, .actions input { margin:0; }
+  input:not([type=checkbox]):not([type=file]), select { height:38px; }
   .status { color:var(--muted); font-size:0.82rem; margin-top:6px; }
   .status.alerta { color:var(--amber); font-weight:600; }
   .help-box { background:#0f172a; border-left:3px solid #38bdf8; padding:10px 14px; border-radius:8px; margin-bottom:10px; min-height:32px; font-size:0.85rem; color:#94a3b8; }
@@ -56,10 +64,11 @@
   .result.pending { background:#3b2f1e; border:1px solid var(--amber); color:var(--amber); }
   header { max-width:960px; margin:0 auto 14px; }
   .barra { margin-top:8px; font-size:0.85rem; display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; }
-  .btn-guia { display:inline-block; background:#0c4a6e; color:#e0f2fe !important; border:1px solid #38bdf8; border-radius:8px; padding:5px 12px; font-weight:600; text-decoration:none; }
+  .btn-guia { background:#0c4a6e; color:#e0f2fe !important; border:1px solid #38bdf8; }
   .btn-guia:hover { background:#075985; }
-  button.quiet { background:transparent; color:#fca5a5; border:1px solid #7f1d1d; }
-  button.quiet:hover:not(:disabled) { background:#450a0a; }
+  #batchResults button, #batchResults a.btn, #traceUnico button { margin:4px 8px 4px 0; }
+  #batchResults .status, #traceUnico .status { display:block; margin:2px 0 6px; }
+  #batchResults .status:empty, #traceUnico .status:empty { display:none; }
   .ajuda { color:var(--muted); font-size:0.88rem; margin-bottom:10px; }
   .ajuda b { color:var(--text); }
   input.falta { border-color:var(--amber); box-shadow:0 0 0 2px rgba(245,158,11,0.25); }
@@ -80,7 +89,7 @@
   <h1>📝 Roteiro</h1>
   <p>Grave o teste uma vez e rode quando quiser, sem escrever código. Siga os passos <strong>1 → 2 → 3</strong>.</p>
   <p class="barra"><a class="btn-guia" href="/guia" target="_blank">📖 Guia de uso</a> <span id="versaoTxt"></span> ·
-    <button id="btnAtualizar" class="small" type="button" title="Confere se existe uma versão nova do Roteiro">Verificar atualização</button>
+    <button id="btnAtualizar" class="secondary" type="button" title="Confere se existe uma versão nova do Roteiro">Verificar atualização</button>
     <span id="atuStatus" class="status"></span></p>
 </header>
 
@@ -93,8 +102,8 @@
   <label>Ambiente</label>
   <div class="actions" style="margin:0;">
     <select id="ambiente" style="max-width:240px;"></select>
-    <button id="ambNovo" class="small" type="button">+ Novo ambiente</button>
-    <button id="ambExcluir" class="small quiet" type="button">Excluir este</button>
+    <button id="ambNovo" class="secondary" type="button">+ Novo ambiente</button>
+    <button id="ambExcluir" class="quiet" type="button">Excluir este</button>
   </div>
   <label>URL do sistema</label>
   <input id="url" placeholder="https://ambiente-qa.com.br" />
@@ -126,8 +135,8 @@
   <p class="ajuda">Marque os testes e clique em <b>Rodar selecionados</b>. No fim você vê quais passaram e quais falharam.</p>
   <div class="ambResumo status"></div>
   <div class="actions" style="margin:10px 0;">
-    <button id="batchAll" class="small" type="button">Marcar todos</button>
-    <button id="batchNone" class="small" type="button">Desmarcar todos</button>
+    <button id="batchAll" class="secondary" type="button">Marcar todos</button>
+    <button id="batchNone" class="secondary" type="button">Desmarcar todos</button>
   </div>
   <div id="batchList" class="step-list" style="max-height:220px;"></div>
   <label style="margin-top:10px;"><input id="batchHeaded" type="checkbox" style="display:inline;width:auto;margin:0 6px 0 0;" /> Ver o navegador rodando (um teste por vez, mais lento)</label>
@@ -148,8 +157,10 @@
 
   <h3>Teste salvo</h3>
   <select id="savedTests"></select>
-  <button id="reloadTest" class="primary small" type="button">Recarregar para editar</button>
-  <button id="newTest" class="small" type="button">Novo teste (limpar)</button>
+  <div class="actions" style="margin-top:8px;">
+    <button id="reloadTest" class="primary" type="button">Recarregar para editar</button>
+    <button id="newTest" class="secondary" type="button">Novo teste (limpar)</button>
+  </div>
   <div id="aviso" class="warn" style="display:none;"></div>
 
   <h3>Passos</h3>
@@ -176,26 +187,26 @@
   </details>
   <div class="step-list" id="list"></div>
   <div class="actions">
-    <button id="up" class="small">↑ Subir</button>
-    <button id="down" class="small">↓ Descer</button>
-    <button id="del" class="small danger">🗑 Excluir</button>
+    <button id="up" class="secondary">↑ Subir</button>
+    <button id="down" class="secondary">↓ Descer</button>
+    <button id="del" class="quiet">🗑 Excluir</button>
   </div>
 
   <h3>Executar e salvar</h3>
   <div class="actions">
     <button id="runSaved" class="primary" type="button">Ver no navegador</button>
-    <button id="runQuiet" class="small" type="button">Rodar sem abrir</button>
-    <button id="save" class="small" type="button">Salvar teste</button>
-    <button id="pararUnico" class="danger small btnParar" type="button" style="display:none;" title="Interrompe o teste e fecha o navegador de teste">■ Parar</button>
+    <button id="runQuiet" class="secondary" type="button">Rodar sem abrir</button>
+    <button id="save" class="secondary" type="button">Salvar teste</button>
+    <button id="pararUnico" class="danger btnParar" type="button" style="display:none;" title="Interrompe o teste e fecha o navegador de teste">■ Parar</button>
   </div>
   <div class="ambResumo status"></div>
   <div id="status" class="status"></div>
   <div id="result" class="result pending"></div>
   <div id="traceUnico" style="display:none;margin:8px 0;">
     <div id="causaUnica" style="margin-bottom:6px;"></div>
-    <button id="verTrace" class="amber small" type="button" title="Abre uma janela com a linha do tempo do teste e a tela em cada passo">Ver passo a passo</button>
+    <button id="verTrace" class="amber" type="button" title="Abre uma janela com a linha do tempo do teste e a tela em cada passo">Ver passo a passo</button>
     <span id="traceUnicoMsg" class="status"></span><br>
-    <button id="bugUnico" class="primary small" type="button" style="margin-top:6px;" title="Copia um texto pronto para o bug e guarda print, vídeo e passo a passo numa pasta">Criar relatório do bug</button>
+    <button id="bugUnico" class="primary" type="button" style="margin-top:6px;" title="Copia um texto pronto para o bug e guarda print, vídeo e passo a passo numa pasta">Criar relatório do bug</button>
     <span id="bugUnicoMsg" class="status"></span>
   </div>
   <details class="mini">
@@ -392,7 +403,7 @@
             </select>
             <input class="sel${i}" placeholder="${esc((PLACEHOLDERS[s.type] || ['Seletor / URL', ''])[0])}" value="${esc(s.selector)}" />
             <input class="val${i}" placeholder="${esc((PLACEHOLDERS[s.type] || ['', 'Valor / texto'])[1])}" value="${esc(s.value)}" style="${(PLACEHOLDERS[s.type] || [])[1] === '' ? 'display:none;' : ''}" />
-            <button class="small danger delStep">x</button>
+            <button class="quiet delStep">x</button>
           </div>
           <div class="row" style="margin-top:4px;">
             <input class="note${i}" placeholder="Notas" value="${esc(s.note)}" style="flex:1 1;" />
@@ -1240,10 +1251,10 @@
         ? '<div style="margin:6px 0;color:#fca5a5;">' + (i.passo ? '<b>Falhou em:</b> ' + esc(i.passo) + '<br>' : '') + esc(i.motivo) + '</div>' +
           causaHtml(i) +
           '<details style="margin:4px 0;"><summary style="cursor:pointer;color:#94a3b8;font-size:0.8rem;">Detalhe técnico</summary><pre class="runner-box" style="min-height:0;margin:6px 0;">' + esc(i.error || 'Sem detalhe.') + '</pre></details>' +
-          '<button class="primary small" type="button" data-bug="' + idx + '" title="Copia um texto pronto para o bug e guarda print, vídeo e passo a passo numa pasta">Criar relatório do bug</button> <span class="bugMsg status"></span> ' +
-          (i.trace ? '<button class="amber small" type="button" data-trace="' + esc(i.trace) + '" title="Abre uma janela com a linha do tempo do teste e a tela em cada passo">Ver passo a passo</button> <span class="traceMsg status"></span> ' : '') +
-          (i.screenshot ? '<a style="color:#38bdf8" target="_blank" href="' + arq(i.screenshot) + '">Ver print da falha</a> ' : '') +
-          (i.video ? '<a style="color:#38bdf8" target="_blank" href="' + arq(i.video) + '">Ver vídeo</a>' : '')
+          '<button class="primary" type="button" data-bug="' + idx + '" title="Copia um texto pronto para o bug e guarda print, vídeo e passo a passo numa pasta">Criar relatório do bug</button> <span class="bugMsg status"></span> ' +
+          (i.trace ? '<button class="amber" type="button" data-trace="' + esc(i.trace) + '" title="Abre uma janela com a linha do tempo do teste e a tela em cada passo">Ver passo a passo</button> <span class="traceMsg status"></span> ' : '') +
+          (i.screenshot ? '<a class="btn" target="_blank" href="' + arq(i.screenshot) + '">Ver print da falha</a> ' : '') +
+          (i.video ? '<a class="btn" target="_blank" href="' + arq(i.video) + '">Ver vídeo</a>' : '')
         : '';
       return '<div style="border-bottom:1px solid #334155;padding:8px 4px;"><b style="color:' + color + '">' + mark + '</b> ' +
         esc(i.title) + ' <span class="badge">' + esc(i.file) + '</span> <span class="badge">' + (i.duration / 1000).toFixed(1) + 's</span>' + aviso + extra + '</div>';
@@ -1557,7 +1568,7 @@
     const lista = (info.novidades || []).map((n) => '<li>' + esc(n) + '</li>').join('');
     $('atuBanner').innerHTML = '<b>🔔 Há uma atualização do Roteiro</b> (' + info.quantidade + ' novidade' + (info.quantidade > 1 ? 's' : '') + ').' +
       (lista ? '<ul style="margin:6px 0 8px 20px;">' + lista + '</ul>' : '<br>') +
-      '<button id="atuAgora" class="primary small" type="button">Atualizar agora</button> <span class="status">Leva menos de um minuto. A página recarrega sozinha.</span>';
+      '<button id="atuAgora" class="primary" type="button">Atualizar agora</button> <span class="status">Leva menos de um minuto. A página recarrega sozinha.</span>';
     $('atuBanner').style.display = 'block';
     $('atuAgora').onclick = atualizar;
   }
