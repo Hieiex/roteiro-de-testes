@@ -136,6 +136,7 @@
     <button id="runSaved" class="primary" type="button">Ver no navegador</button>
     <button id="runQuiet" class="small" type="button">Rodar sem abrir</button>
     <button id="save" class="small" type="button">Salvar teste</button>
+    <button id="pararUnico" class="danger small btnParar" type="button" style="display:none;" title="Interrompe o teste e fecha o navegador de teste">■ Parar</button>
   </div>
   <div class="ambResumo status"></div>
   <div id="status" class="status"></div>
@@ -161,6 +162,7 @@
   <select id="batchWorkers" style="max-width:120px;"><option>1</option><option selected>2</option><option>3</option><option>4</option></select>
   <div class="actions">
     <button id="batchRun" class="primary" type="button">Rodar selecionados</button>
+    <button id="batchParar" class="danger btnParar" type="button" style="display:none;" title="Interrompe os testes e fecha o navegador de teste">■ Parar</button>
     <button id="batchFalhos" class="amber" type="button" style="display:none;">Rodar só os que falharam</button>
   </div>
   <div id="batchSummary" class="result pending" style="display:none;"></div>
@@ -664,9 +666,18 @@
 
   on(save, 'click', () => saveTest());
 
-  async function watchRun(headed) {
+  async function watchRun(headed, podeParar) {
+    const botao = document.getElementById('pararUnico');
+    try {
+      await watchRunInterno(headed, podeParar, botao);
+    } finally {
+      botao.style.display = 'none';
+    }
+  }
+
+  async function watchRunInterno(headed, podeParar, botao) {
     const started = Date.now();
-    while (Date.now() - started < 180000) {
+    while (Date.now() - started < 1800000) {
       await new Promise((resolve) => setTimeout(resolve, 400));
       const res = await fetch('/api/run');
       if (!res.ok) return;
@@ -675,7 +686,14 @@
       if (data.status === 'running') {
         result.className = 'result pending';
         result.textContent = headed ? 'Executando no navegador...' : 'Executando sem abrir o navegador...';
+        if (podeParar) botao.style.display = 'inline-block';
         continue;
+      }
+      if (data.status === 'stopped') {
+        result.className = 'result pending';
+        result.textContent = 'Execução parada.';
+        status.textContent = 'Você parou a execução. O navegador de teste foi fechado.';
+        return;
       }
       if (data.status === 'saved') {
         result.className = 'result pass';
@@ -737,7 +755,7 @@
       result.className = 'result pending';
       result.textContent = headed ? 'Executando no navegador...' : 'Executando sem abrir o navegador...';
       log.textContent = '';
-      await watchRun(headed);
+      await watchRun(headed, true);
     } catch (err) {
       status.textContent = 'Não foi possível iniciar. Abra o Roteiro em http://127.0.0.1:4173.';
     }
@@ -1197,6 +1215,16 @@
       if (msgEl) msgEl.textContent = 'Não foi possível abrir. Abra o Roteiro em http://127.0.0.1:4173.';
     }
   }
+  document.addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('.btnParar');
+    if (!btn) return;
+    btn.disabled = true;
+    btn.textContent = 'Parando...';
+    try {
+      await fetch('/api/parar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    } catch (e) { /* o acompanhamento mostra o estado real */ }
+  });
+
   results.addEventListener('click', (ev) => {
     const btn = ev.target.closest('[data-trace]');
     if (btn) abrirTrace(btn.dataset.trace, btn.nextElementSibling);
@@ -1204,11 +1232,28 @@
   $('verTrace').addEventListener('click', () => abrirTrace($('traceUnico').dataset.path, $('traceUnicoMsg')));
 
   async function poll() {
+    const botao = $('batchParar');
+    try {
+      await pollInterno(botao);
+    } finally {
+      botao.style.display = 'none';
+      botao.disabled = false;
+      botao.textContent = '■ Parar';
+    }
+  }
+
+  async function pollInterno(botao) {
     const started = Date.now();
-    while (Date.now() - started < 1800000) {
+    while (Date.now() - started < 3600000) {
       await new Promise((r) => setTimeout(r, 1000));
       const data = await (await fetch('/api/run')).json();
-      if (data.status === 'running') continue;
+      if (data.status === 'running') { botao.style.display = 'inline-block'; continue; }
+      if (data.status === 'stopped') {
+        summary.className = 'result pending';
+        summary.textContent = 'Execução parada. Os testes que não terminaram ficam sem resultado.';
+        results.innerHTML = '';
+        return;
+      }
       if (data.results) render(data.results);
       else { summary.className = 'result fail'; summary.textContent = 'A execução terminou sem resultado. Detalhe: ' + (data.log || '').slice(-400); }
       return;

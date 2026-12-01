@@ -11,6 +11,7 @@
 !package-lock.json
 !playwright.config.ts
 !servidor.js
+!preparar.cjs
 !ambientes.js
 !roteiro.html
 

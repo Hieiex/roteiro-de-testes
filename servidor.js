@@ -294,7 +294,7 @@ function hasVerification(code) {
   return /expect\(|waitForURL\(/.test(String(code));
 }
 
-function summarizeReport() {
+function summarizeReport(estado = runState) {
   let report;
   try {
     report = JSON.parse(fs.readFileSync(jsonOut, 'utf8'));
@@ -340,8 +340,8 @@ function summarizeReport() {
   (report.suites || []).forEach(walk);
   return {
     items,
-    ambiente: runState.ambiente || '',
-    ambienteUrl: runState.ambienteUrl || '',
+    ambiente: estado.ambiente || '',
+    ambienteUrl: estado.ambienteUrl || '',
     total: items.length,
     passed: items.filter((i) => i.status === 'passed' || i.status === 'flaky').length,
     failed: items.filter((i) => i.status === 'failed').length,
@@ -380,7 +380,8 @@ function startTestRun(res, engine, files, headed, workers) {
   const args = ['playwright', 'test', ...files, '--reporter=list,json', '--workers=' + workers, ...(headed ? ['--headed'] : [])];
   runState = { status: 'running', code: null, log: '', kind: 'test', engine, results: null, ambiente: ambiente.atual, ambienteUrl: origemDe(ambiente.ambientes[ambiente.atual].url) };
   try {
-    running = spawn('npx', args, { cwd: root, shell: true, windowsHide: !headed, env: browserEnv(headed) });
+    try { fs.unlinkSync(jsonOut); } catch { /* ainda não existe */ }
+    running = spawn('npx', args, { cwd: root, shell: true, windowsHide: !headed, env: browserEnv(headed), detached: process.platform !== 'win32' });
   } catch (err) {
     running = null;
     runState = { status: 'error', code: null, log: err.message, kind: 'test', results: null };
@@ -818,25 +819,40 @@ function encerrar(child) {
 process.on('exit', () => janelasDeTrace.forEach(encerrar));
 process.on('SIGINT', () => process.exit(0));
 
+// Encerra o processo e tudo o que ele abriu (o navegador de teste inclusive).
+function encerrarArvore(child) {
+  if (!child || !child.pid) return;
+  try {
+    if (process.platform === 'win32') spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    else process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    try { child.kill('SIGKILL'); } catch { /* já encerrou */ }
+  }
+}
+
 function watchRun(child) {
-  const append = (chunk) => { runState.log += chunk.toString(); };
+  // Cada execução mexe só no próprio estado: se ela terminar depois de outra já ter começado, não atrapalha a nova.
+  const estado = runState;
+  const append = (chunk) => { estado.log += chunk.toString(); };
   child.stdout.on('data', append);
   child.stderr.on('data', append);
   child.on('error', (err) => {
-    runState.status = 'error';
-    runState.log += '\n' + err.message;
-    running = null;
+    estado.status = 'error';
+    estado.log += '\n' + err.message;
+    if (running === child) running = null;
   });
   child.on('exit', (code) => {
-    if (runState.kind === 'record' && code === 0) {
-      if (runState.file) scrubFile(runState.file);
-      runState.status = 'saved';
+    if (estado.parado) {
+      estado.status = 'stopped';
+    } else if (estado.kind === 'record' && code === 0) {
+      if (estado.file) scrubFile(estado.file);
+      estado.status = 'saved';
     } else {
-      runState.status = code === 0 ? 'passed' : 'failed';
-      if (runState.kind === 'test') runState.results = summarizeReport();
+      estado.status = code === 0 ? 'passed' : 'failed';
+      if (estado.kind === 'test') estado.results = summarizeReport(estado);
     }
-    runState.code = code;
-    running = null;
+    estado.code = code;
+    if (running === child) running = null;
   });
 }
 
@@ -982,6 +998,24 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (req.method === 'POST' && url.pathname === '/api/parar') {
+    if (!running) {
+      send(res, 200, JSON.stringify({ parado: false }), 'application/json; charset=utf-8');
+      return;
+    }
+    if (runState.kind === 'record') {
+      send(res, 409, 'Para encerrar a gravação, feche a janela do Chrome.', 'text/plain; charset=utf-8');
+      return;
+    }
+    const child = running;
+    runState.parado = true;
+    const terminou = new Promise((resolve) => { child.once('exit', resolve); setTimeout(resolve, 8000); });
+    encerrarArvore(child);
+    await terminou;
+    send(res, 200, JSON.stringify({ parado: true }), 'application/json; charset=utf-8');
+    return;
+  }
+
   // Abre o Trace Viewer do Playwright (linha do tempo da falha, com a tela em cada passo) numa janela.
   if (req.method === 'POST' && url.pathname === '/api/trace') {
     const body = await readJson(req, res);
@@ -1103,6 +1137,18 @@ const server = http.createServer(async (req, res) => {
 });
 
 scrubAllSpecs();
+
+server.on('error', (err) => {
+  if (err && err.code === 'EADDRINUSE') {
+    console.error('');
+    console.error('A porta ' + port + ' já está em uso. Provavelmente o Roteiro já está aberto em outra janela.');
+    console.error('Abra http://127.0.0.1:' + port + ' no navegador, ou feche a outra janela e tente de novo.');
+    console.error('Para usar outra porta: defina PORT (ex.: PORT=4180).');
+  } else {
+    console.error('Não foi possível iniciar o Roteiro: ' + (err && err.message));
+  }
+  process.exit(1);
+});
 
 server.listen(port, '127.0.0.1', () => {
   console.log('Roteiro em http://127.0.0.1:' + port);

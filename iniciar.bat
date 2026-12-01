@@ -27,43 +27,33 @@ pause
 exit /b 1
 
 :node_ok
-node -e "process.exit(Number(process.versions.node.split('.')[0])<18?1:0)"
+node -e "process.exit(Number(process.versions.node.split('.')[0])<20?1:0)"
 if errorlevel 1 (
-  echo O Node.js desta maquina e antigo. O Roteiro precisa da versao 18 ou mais nova.
+  echo O Node.js desta maquina e antigo. O Roteiro precisa da versao 20 ou mais nova.
   echo Instale a versao LTS em https://nodejs.org e abra este arquivo de novo.
   pause
   exit /b 1
 )
 
-rem ---------- 2. Dependencias do projeto ----------
-if not exist node_modules\@playwright (
-  echo Primeira vez: instalando dependencias. Pode levar alguns minutos...
-  call npm install --no-audit --no-fund
-  if errorlevel 1 (
-    echo.
-    echo Falha ao instalar as dependencias. Confira a internet ou o proxy da empresa.
-    echo Se o problema continuar, envie a mensagem acima para quem cuida do TI.
-    pause
-    exit /b 1
-  )
-)
-
-rem ---------- 3. Navegador de teste ----------
-echo Verificando o navegador de teste. Na primeira vez baixa cerca de 150 MB...
-call npx playwright install chromium
+rem ---------- 2. Preparar: dependencias, navegador de teste e porta ----------
+rem O navegador so e baixado se ainda nao estiver instalado, entao funciona sem internet depois da 1a vez.
+node preparar.cjs
+if errorlevel 2 goto ja_aberto
 if errorlevel 1 (
-  echo.
-  echo Nao consegui baixar o navegador de teste.
-  echo Sem ele os roteiros nao rodam. Causas comuns: sem internet, proxy ou antivirus bloqueando.
-  echo Corrija a rede e abra este arquivo de novo. Se persistir, envie a mensagem acima ao TI.
   pause
   exit /b 1
 )
 
-rem ---------- 4. Iniciar ----------
+rem ---------- 3. Iniciar ----------
 echo.
 echo Abrindo o Roteiro em http://127.0.0.1:%PORT%
 echo Para encerrar, feche esta janela.
 if not defined ROTEIRO_SEM_NAVEGADOR start "" cmd /c "timeout /t 2 >nul & start http://127.0.0.1:%PORT%"
 node servidor.js
 pause
+exit /b 0
+
+:ja_aberto
+rem O Roteiro ja esta rodando em outra janela: so abre o navegador nele.
+if not defined ROTEIRO_SEM_NAVEGADOR start "" "http://127.0.0.1:%PORT%"
+exit /b 0

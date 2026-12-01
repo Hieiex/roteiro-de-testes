@@ -1,14 +1,18 @@
 {
   "name": "roteiro-de-testes",
   "private": true,
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Roteiro: grave, rode e acompanhe testes do seu sistema, sem escrever código.",
   "type": "module",
   "scripts": {
     "start": "node servidor.js",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "preparar": "node preparar.cjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.51.1"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

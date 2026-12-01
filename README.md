@@ -6,7 +6,7 @@ O Roteiro é para quem faz QA e quer automatizar testes sem programar. Você usa
 
 ## Instalação
 
-Você precisa de internet na primeira vez e do [Node.js](https://nodejs.org) (versão 18 ou mais nova). No Windows, se o Node não estiver instalado, o `iniciar.bat` tenta instalá-lo sozinho (pode aparecer um pedido de permissão). Se não conseguir, ele avisa e você instala em nodejs.org (botão LTS, opções padrão). O Google Chrome é opcional: se não tiver, o Roteiro usa o navegador que ele mesmo baixa.
+Você precisa de internet na primeira vez e do [Node.js](https://nodejs.org) (versão **20** ou mais nova). No Windows, se o Node não estiver instalado, o `iniciar.bat` tenta instalá-lo sozinho (pode aparecer um pedido de permissão). Se não conseguir, ele avisa e você instala em nodejs.org (botão LTS, opções padrão). O Google Chrome é opcional: se não tiver, o Roteiro usa o navegador que ele mesmo baixa.
 
 ```bash
 git clone https://github.com/Hieiex/roteiro-de-testes.git
@@ -16,7 +16,19 @@ cd roteiro-de-testes
 **Windows:** dê duplo clique em **`iniciar.bat`**.
 **Mac/Linux:** rode `./iniciar.sh`.
 
-Na primeira vez ele instala o que falta, incluindo um navegador de teste de cerca de 150 MB (leva alguns minutos). Se algo falhar, ele mostra o erro e explica o que fazer, por exemplo quando a rede da empresa bloqueia o download. O Roteiro abre sozinho no navegador, em **http://127.0.0.1:4173**. Para encerrar, feche a janela preta do terminal.
+O iniciador confere tudo antes de abrir (Node, dependências, navegador de teste e porta) e só instala o que falta:
+
+- **Primeira vez:** instala as dependências e baixa um navegador de teste de cerca de 150 MB (leva alguns minutos).
+- **Das próximas vezes:** não baixa nada, então **funciona sem internet** e abre em poucos segundos.
+- **Se algo falhar**, ele mostra o erro em português e explica o que fazer, por exemplo quando a rede da empresa ou o antivírus bloqueia o download.
+- **Se o Roteiro já estiver aberto** em outra janela, ele não tenta abrir outro: só abre o navegador nele.
+- **Se a porta estiver ocupada por outro programa**, ele avisa e explica como usar outra porta.
+
+O Roteiro abre sozinho no navegador, em **http://127.0.0.1:4173**. Para encerrar, feche a janela preta do terminal.
+
+Para só **conferir o que falta** sem instalar nada (útil para o TI): `node preparar.cjs --verificar`.
+
+No **Linux**, o navegador de teste precisa de bibliotecas do sistema. Se o iniciador avisar que faltam, rode uma vez `sudo npx playwright install-deps chromium`.
 
 Pelo terminal, se preferir: `npm install`, `npx playwright install chromium` e `npm start`.
 
@@ -93,6 +105,10 @@ Depois de um lote com falhas aparece o botão **Rodar só os que falharam (N)**.
 
 Se você fechar ou recarregar a página, o último resultado do lote volta sozinho, e se ele ainda estiver rodando o Roteiro retoma o acompanhamento.
 
+### Parar um teste
+
+Enquanto algo está rodando aparece o botão **■ Parar** (ao lado de "Salvar teste", e ao lado de "Rodar selecionados" no lote). Ele interrompe a execução na hora e **fecha o navegador de teste**. Use quando um teste travou ou foi iniciado por engano. Os testes que não terminaram ficam sem resultado, e você pode rodar de novo em seguida. Para encerrar uma **gravação**, feche a janela do Chrome, como sempre.
+
 Só um lote ou teste roda por vez. Se um falhar, o Roteiro tenta mais uma vez automaticamente (no modo "Ver no navegador" não repete, para você ver o erro de primeira).
 
 Pelo terminal, também dá para rodar todos os testes gravados: `npm run e2e`.
@@ -120,7 +136,9 @@ O Roteiro só aceita pedidos feitos pela própria página dele, aberta em `http:
 - **"Não consegui abrir o endereço"**: confira se o sistema está no ar, se a URL do **ambiente** está certa e se você está na rede/VPN que alcança esse ambiente.
 - **"O ambiente ... não tem URL"**: preencha a "URL do sistema" em 1. Configuração. Ela precisa começar com `http://` ou `https://`.
 - **O Chrome não abre para gravar**: rode `npx playwright install chromium` e tente de novo.
-- **Porta 4173 ocupada**: feche o outro Roteiro aberto, ou use outra porta (`PORT=4180 npm start`; no Windows, `set PORT=4180` e depois `npm start`).
+- **"A porta 4173 está ocupada por outro programa"**: feche esse programa, ou use outra porta para o Roteiro (`PORT=4180 ./iniciar.sh`; no Windows, `set PORT=4180` e depois `iniciar.bat`). Se for outro Roteiro, o iniciador já só abre o navegador nele.
+- **"O Node.js desta máquina é antigo"**: instale a versão LTS em nodejs.org (precisa ser a 20 ou mais nova).
+- **Um teste travou e não termina**: clique em **■ Parar**.
 
 ## Variáveis (opcional)
 
