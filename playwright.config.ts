@@ -8,7 +8,10 @@ const aoVivo = process.env.PW_VER === '1';
 
 export default defineConfig({
   testDir: './tests/e2e',
-  timeout: 60000,
+  // Tempo total de um teste. Fica bem acima da espera de cada passo (15 s) para que, quando um passo
+  // não acha o elemento, o erro diga QUAL passo travou, em vez de só "Test timeout" no meio de um
+  // teste gravado longo (login + vários menus passam fácil de 1 minuto).
+  timeout: 5 * 60 * 1000,
   expect: {
     timeout: 5000,
   },
