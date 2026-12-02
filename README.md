@@ -7,6 +7,8 @@ O Roteiro é para quem faz QA e quer automatizar testes sem programar. Você usa
 ## Instalação
 
 > **Passo a passo completo, para quem nunca instalou:** [INSTALACAO.md](INSTALACAO.md) (do Git ao primeiro teste rodando, com o que fazer se algo der errado). Abaixo, o resumo.
+>
+> **Vai escrever testes à mão ou com outra IA?** Siga [REGRAS-PARA-TESTES.md](REGRAS-PARA-TESTES.md) (dá para colar o arquivo inteiro na conversa com a IA).
 
 Você precisa de internet na primeira vez e do [Node.js](https://nodejs.org) (versão **20** ou mais nova). No Windows, se o Node não estiver instalado, o `iniciar.bat` tenta instalá-lo sozinho (pode aparecer um pedido de permissão). Se não conseguir, ele avisa e você instala em nodejs.org (botão LTS, opções padrão). O Google Chrome é opcional: se não tiver, o Roteiro usa o navegador que ele mesmo baixa.
 

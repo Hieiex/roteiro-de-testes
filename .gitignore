@@ -6,6 +6,7 @@
 !.gitattributes
 !README.md
 !INSTALACAO.md
+!REGRAS-PARA-TESTES.md
 !iniciar.bat
 !iniciar.sh
 !package.json
