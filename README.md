@@ -194,4 +194,5 @@ O Roteiro só aceita pedidos feitos pela própria página dele, aberta em `http:
 
 - `PORT`: porta do Roteiro (padrão 4173).
 - `TESTE_URL`: força a URL do sistema (sobrepõe o ambiente escolhido), útil no terminal ou em automações.
+- `TESTE_IDIOMA`: idioma do navegador de teste (padrão `pt-BR`, igual ao da gravação). Mude só se o sistema testado for aberto em outro idioma, por exemplo `en-US`.
 - `PW_RETRIES`: tentativas extras quando um teste falha (padrão 1; no modo visual é 0).

@@ -21,6 +21,9 @@ export default defineConfig({
   use: {
     // Os testes abrem '/login', '/painel'... e o Playwright completa com a URL do ambiente.
     baseURL: process.env.TESTE_URL || undefined,
+    // Idioma do navegador de teste. A gravação usa o idioma do seu Windows (pt-BR); sem isso o teste
+    // abria em inglês e sites que traduzem a tela ("Endereço de e-mail" vs "Email") não achavam o campo.
+    locale: process.env.TESTE_IDIOMA || 'pt-BR',
     // Esperas mais pacientes por clique/preenchimento e por carregamento de página.
     actionTimeout: 15000,
     navigationTimeout: 30000,
