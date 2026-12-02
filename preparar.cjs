@@ -121,8 +121,60 @@ function pedirDependenciasDoSistema() {
   }
 }
 
+// Um Roteiro aberto desde antes de uma atualização continua rodando o código antigo (a janela preta
+// pode ter sido fechada e o processo ficado vivo). Descobre se é o caso e, se for, encerra esse processo.
+function versaoEmExecucao() {
+  return new Promise(function (resolver) {
+    const pedido = http.get({ host: '127.0.0.1', port: porta, path: '/api/versao', timeout: 2000 }, function (res) {
+      let corpo = '';
+      res.on('data', function (c) { corpo += c; });
+      res.on('end', function () { try { resolver(JSON.parse(corpo).emExecucao || ''); } catch (e) { resolver(''); } });
+    });
+    pedido.on('error', function () { resolver(''); });
+    pedido.on('timeout', function () { pedido.destroy(); resolver(''); });
+  });
+}
+
+function pidDaPorta() {
+  try {
+    if (process.platform === 'win32') {
+      const r = spawnSync('powershell', ['-NoProfile', '-Command', '(Get-NetTCPConnection -LocalPort ' + porta + ' -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1).OwningProcess'], { encoding: 'utf8', timeout: 8000, windowsHide: true });
+      return Number(String(r.stdout).trim()) || 0;
+    }
+    const r = spawnSync('lsof', ['-ti', 'tcp:' + porta, '-sTCP:LISTEN'], { encoding: 'utf8', timeout: 8000 });
+    return Number(String(r.stdout).trim().split(/\s+/)[0]) || 0;
+  } catch (e) { return 0; }
+}
+
+async function encerrarRoteiroAntigo() {
+  const pid = pidDaPorta();
+  if (!pid || pid === process.pid) return false;
+  try { process.kill(pid); } catch (e) { return false; }
+  for (let i = 0; i < 20; i++) {
+    await new Promise(function (r) { setTimeout(r, 300); });
+    if ((await verificarPorta()) === 'livre') return true;
+  }
+  return false;
+}
+
 (async function () {
-  const estado = semPorta ? 'livre' : await verificarPorta();
+  let estado = semPorta ? 'livre' : await verificarPorta();
+  if (estado === 'roteiro') {
+    let atual = '';
+    try { atual = JSON.parse(fs.readFileSync(path.join(raiz, 'package.json'), 'utf8')).version || ''; } catch (e) { /* ignora */ }
+    const rodando = await versaoEmExecucao();
+    if (atual && rodando !== atual) {
+      dizer(['Havia um Roteiro antigo aberto' + (rodando ? ' (versão ' + rodando + ')' : '') + '. Vou fechá-lo e abrir a versão ' + atual + '.']);
+      if (await encerrarRoteiroAntigo()) {
+        estado = 'livre';
+      } else {
+        falhar([
+          'Não consegui fechar o Roteiro antigo que ainda está aberto.',
+          'Reinicie o computador, ou peça ao TI para encerrar o processo "node" que usa a porta ' + porta + '.',
+        ]);
+      }
+    }
+  }
   if (estado === 'roteiro') {
     dizer(['O Roteiro já está aberto em http://127.0.0.1:' + porta + '. Vou abrir essa janela para você.']);
     process.exit(2);

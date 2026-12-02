@@ -1003,8 +1003,12 @@ function versaoAtual() {
     const r = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8', timeout: 5000, windowsHide: true });
     if (r.status === 0) commit = String(r.stdout).trim();
   } catch { /* sem git */ }
-  return { versao, commit, reinicioAutomatico: !!process.env.ROTEIRO_LAUNCHER };
+  return { versao, commit, emExecucao: versaoQueIniciou, reinicioAutomatico: !!process.env.ROTEIRO_LAUNCHER };
 }
+
+// Versão do código quando este processo começou (o package.json pode mudar depois, numa atualização).
+let versaoQueIniciou = '';
+try { versaoQueIniciou = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version || ''; } catch { /* sem package.json */ }
 
 function resultadoDoTexto(texto) {
   const m = String(texto).match(/@@RESULTADO (.*)/);
