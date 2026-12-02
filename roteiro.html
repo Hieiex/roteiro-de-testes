@@ -139,6 +139,7 @@
     <button id="batchNone" class="secondary" type="button">Desmarcar todos</button>
   </div>
   <div id="batchList" class="step-list" style="max-height:220px;"></div>
+  <div id="batchExcluirMsg" class="status" style="display:none;"></div>
   <label style="margin-top:10px;"><input id="batchHeaded" type="checkbox" style="display:inline;width:auto;margin:0 6px 0 0;" /> Ver o navegador rodando (um teste por vez, mais lento)</label>
   <label>Testes ao mesmo tempo (sem ver o navegador)</label>
   <select id="batchWorkers" style="max-width:120px;"><option>1</option><option selected>2</option><option>3</option><option>4</option></select>
@@ -1188,21 +1189,31 @@
   on(reloadTest, 'click', () => loadSelected());
 
   // Excluir teste (usado aqui e na lista de "3. Rodar os testes"). Guarda cópia em .roteiro/backup.
+  // A mensagem aparece junto da lista de testes (a seção Avançado pode estar fechada) e também em Avançado.
+  function avisoExcluir(msg, alerta) {
+    status.textContent = msg;
+    const el = document.getElementById('batchExcluirMsg');
+    if (el) { el.textContent = msg; el.className = 'status' + (alerta ? ' alerta' : ''); el.style.display = 'block'; }
+  }
   async function excluirTeste(fileName) {
     const nome = String(fileName || '').replace(/\.spec\.js$/, '');
-    if (!nome) { status.textContent = 'Escolha um teste para excluir.'; return; }
+    if (!nome) { avisoExcluir('Escolha um teste para excluir.', true); return; }
     if (!window.confirm('Excluir o teste "' + nome + '"?\n\nUma cópia fica guardada em .roteiro/backup, caso precise recuperar.')) return;
     try {
       const res = await fetch('/api/tests/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fileName }) });
-      if (!res.ok) { status.textContent = 'Não consegui excluir: ' + (await res.text()); return; }
+      if (!res.ok) {
+        const txt = await res.text();
+        avisoExcluir(res.status === 404 && /^N.o encontrado$/.test(txt) ? 'Não consegui excluir: esta tela é de uma versão antiga do Roteiro. Feche a janela preta, abra o iniciar.bat de novo e tente outra vez.' : 'Não consegui excluir: ' + txt, true);
+        return;
+      }
       if (loadedFile === fileName) {
         steps = []; selectedStepIndex = -1; loadedFile = ''; somenteLeitura = ''; testNameInput.value = '';
         mostrarAviso(); renderList(); generateCode();
       }
-      status.textContent = 'Teste "' + nome + '" excluído. Cópia guardada em .roteiro/backup.';
+      avisoExcluir('Teste "' + nome + '" excluído. Cópia guardada em .roteiro/backup.', false);
       refreshSavedTests();
     } catch (err) {
-      status.textContent = 'Recarregue esta página em http://127.0.0.1:4173.';
+      avisoExcluir('Não consegui excluir. Recarregue esta página em http://127.0.0.1:4173.', true);
     }
   }
   window.roteiroExcluirTeste = excluirTeste;
