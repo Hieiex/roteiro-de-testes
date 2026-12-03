@@ -67,16 +67,20 @@ Requisitos: a cópia precisa ter sido baixada com **git clone** (como na instala
 
 A tela segue três passos, de cima para baixo: **1. Ambiente → 2. Gravar um teste → 3. Rodar os testes**. A parte de montar passos à mão fica recolhida em **Avançado**.
 
+> **Primeira vez?** Clique em **▶ Experimentar com um teste de exemplo** (no passo 2). O Roteiro cria um teste pronto e roda com o navegador aberto num "sistema de exemplo" que ele mesmo mostra (funciona sem internet e sem configurar ambiente). Depois, abra **Avançado → exemplo-login** para ver como o teste foi montado, e troque o texto do último passo para ver como uma falha aparece.
+
 1. Em **1. Ambiente**, escolha o **ambiente** (veja "Ambientes" abaixo), informe a **URL do sistema** e, se o teste precisar de login, o **e-mail** e a **senha**. Eles ficam só no seu computador (`ambientes.json`), nunca dentro dos testes.
 2. Em **2. Gravar um teste**, dê um **nome** ao teste (por exemplo `login-valido`).
 3. Clique em **Gravar no Chrome**. Uma janela abre: use o sistema normalmente. Ao **fechar a janela**, o teste fica salvo e já aparece, marcado, na lista de **3. Rodar os testes**.
    - Outra opção: exporte a gravação do **Recorder** do Chrome (DevTools) e importe em "Importar uma gravação feita em outro lugar".
-4. **Faça o teste conferir alguma coisa**, algo que só aparece quando deu certo (por exemplo `Bem-vindo`). Sem isso, o teste só clica e pode passar mesmo com a tela errada. Ao gravar, use os botões de **verificar (assert)** da barra do gravador. Num teste montado em **Avançado**, adicione o passo **"Verificar que aparece o texto"**.
+4. **Faça o teste conferir alguma coisa**, algo que só aparece quando deu certo (por exemplo `Bem-vindo`). Sem isso, o teste só clica e pode passar mesmo com a tela errada. Ao fechar a janela de gravação, se o teste não confere nada, o Roteiro pergunta na hora **"Como o teste sabe que deu certo?"**: escreva um texto que só aparece quando deu certo e clique em **Adicionar verificação**. (Também dá para usar os botões de verificar da barra do gravador.) Num teste montado em **Avançado**, adicione o passo **"Verificar que aparece o texto"**.
 5. Se o nome já existir, o Roteiro **pergunta** antes de substituir.
 
-Montar ou editar passos à mão (sem gravar) é em **Avançado: montar ou editar passos à mão**: escolha o tipo de passo, **+ Adicionar passo**, e **Salvar teste**. Ali também há **Ver no navegador** e **Rodar sem abrir** para um teste só.
+Montar ou editar passos à mão (sem gravar) é em **Avançado: montar ou editar passos à mão**: escolha o tipo de passo, **+ Adicionar passo**, e **Salvar teste**. Nos passos **Preencher campo** e **Clicar**, escreva o nome **exatamente como aparece na tela** (ex.: `E-mail`, `Entrar`): o Roteiro procura o campo pelo rótulo (ou pelo texto de exemplo dentro dele) e o botão ou link por esse nome. Seletores técnicos (`#email`, `input[name=email]`) continuam funcionando para quem preferir. Ali também há **Ver no navegador** e **Rodar sem abrir** para um teste só.
 
 ### Testes gravados no Chrome: só leitura
+
+Ao abrir um teste gravado em **Avançado**, aparece **"O que este teste faz"**: a lista dos passos em português, com um botão **Excluir** ao lado de cada passo (para tirar um clique errado ou a mais, sem gravar tudo de novo), e uma caixa para **acrescentar uma verificação no fim**, sem mexer em código. A versão anterior sempre fica nas cópias de segurança. O título do teste gravado passa a ser o nome do arquivo (o gravador escrevia sempre "test").
 
 O gravador escreve o teste de um jeito que o editor de passos nem sempre consegue mostrar por inteiro. Quando isso acontece, aparece um **aviso amarelo** e o botão **Salvar teste** fica desativado. O Roteiro faz isso de propósito: se regerasse o arquivo a partir da lista de passos, partes do teste seriam apagadas.
 
@@ -87,7 +91,7 @@ O gravador escreve o teste de um jeito que o editor de passos nem sempre consegu
 ### Nunca perde um teste
 
 - Se você tentar salvar, gravar ou importar com o **nome de um teste que já existe**, o Roteiro pergunta antes de substituir.
-- Toda vez que um teste é substituído, a versão anterior fica guardada em `.roteiro/backup/` (as 10 últimas de cada teste). Para recuperar, copie o arquivo `.bak` de volta para `tests/e2e/gravados/` com o nome `.spec.js`.
+- Toda vez que um teste é substituído, a versão anterior fica guardada em `.roteiro/backup/` (as 10 últimas de cada teste). Para recuperar, abra **"Recuperar um teste excluído ou uma versão anterior"** em "3. Rodar os testes", escolha a cópia e clique em **Recuperar** (se o teste existir, a versão atual também vira cópia).
 - **Excluir teste**: o botão **Excluir** na lista de "3. Rodar os testes" (ou **Excluir teste** em "Avançado") pede confirmação e guarda uma cópia em `.roteiro/backup/` antes de apagar.
 
 ## Ambientes: o mesmo teste em local, QA, homologação...
@@ -160,7 +164,7 @@ Se você fechar ou recarregar a página, o último resultado do lote volta sozin
 
 Enquanto algo está rodando aparece o botão **■ Parar** (ao lado de "Salvar teste", e ao lado de "Rodar selecionados" no lote). Ele interrompe a execução na hora e **fecha o navegador de teste**. Use quando um teste travou ou foi iniciado por engano. Os testes que não terminaram ficam sem resultado, e você pode rodar de novo em seguida. Para encerrar uma **gravação**, feche a janela do Chrome, como sempre.
 
-Só um lote ou teste roda por vez. Se um falhar, o Roteiro tenta mais uma vez automaticamente (no modo "Ver no navegador" não repete, para você ver o erro de primeira).
+Só um lote ou teste roda por vez. No lote, se um teste falhar, o Roteiro tenta mais uma vez automaticamente. Um teste rodado sozinho (em Avançado) e o modo "Ver no navegador" não repetem, para você ver o erro de primeira e mais rápido.
 
 Pelo terminal, também dá para rodar todos os testes gravados: `npm run e2e`.
 
@@ -182,8 +186,8 @@ O Roteiro só aceita pedidos feitos pela própria página dele, aberta em `http:
 
 ## Problemas comuns
 
-- **Aviso amarelo "gravado no Chrome... só para rodar"**: é esperado, veja "Testes gravados no Chrome: só leitura" acima.
-- **Apaguei ou sobrescrevi um teste sem querer**: procure a cópia em `.roteiro/backup/`.
+- **Aviso azul "Este teste foi gravado no Chrome"**: é esperado, veja "Testes gravados no Chrome: só leitura" acima.
+- **Apaguei ou sobrescrevi um teste sem querer**: em "3. Rodar os testes", abra **Recuperar um teste excluído ou uma versão anterior**.
 - **"Já existe um teste em execução"**: espere o atual terminar ou feche a janela de gravação.
 - **"Não consegui abrir o endereço"**: confira se o sistema está no ar, se a URL do **ambiente** está certa e se você está na rede/VPN que alcança esse ambiente.
 - **"O ambiente ... não tem URL"**: preencha a "URL do sistema" em 1. Ambiente. Ela precisa começar com `http://` ou `https://`.
@@ -197,4 +201,8 @@ O Roteiro só aceita pedidos feitos pela própria página dele, aberta em `http:
 - `PORT`: porta do Roteiro (padrão 4173).
 - `TESTE_URL`: força a URL do sistema (sobrepõe o ambiente escolhido), útil no terminal ou em automações.
 - `TESTE_IDIOMA`: idioma do navegador de teste (padrão `pt-BR`, igual ao da gravação). Mude só se o sistema testado for aberto em outro idioma, por exemplo `en-US`.
-- `PW_RETRIES`: tentativas extras quando um teste falha (padrão 1; no modo visual é 0).
+- `PW_RETRIES`: tentativas extras quando um teste falha no lote (padrão 1; no modo visual e no teste avulso é 0).
+
+## Para quem mantém o Roteiro: testes da ferramenta
+
+`npm test` roda os testes da própria ferramenta (relatório de bug, nomes dos testes gravados, verificação, passos em português, excluir passo, teste de exemplo). Eles também rodam sozinhos no GitHub a cada envio e em cada pull request (aba **Actions**, "Testes do Roteiro"), no Windows e no Linux. **Se ficar vermelho, não junte na `main`**: quem usa o Roteiro receberia a versão quebrada no próximo "Atualizar". Ao mudar a versão no `package.json`, mude também no `package-lock.json` (ou rode `npm install --package-lock-only`), senão a instalação nova cai no caminho mais lento.

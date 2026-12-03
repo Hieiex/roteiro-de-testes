@@ -63,6 +63,7 @@
     <section class="passo">
       <h2><span class="n">1</span> Abrir o Roteiro</h2>
       <p>Dê duplo clique em <b>iniciar.bat</b>. O Roteiro abre no navegador, em <span class="tec">http://127.0.0.1:4173</span>. Para encerrar, <b>feche a janela preta</b>.</p>
+      <p class="dica"><b>Primeira vez?</b> Clique em <b>▶ Experimentar com um teste de exemplo</b>: você vê um teste rodando sozinho num sistema de exemplo, sem configurar nada.</p>
     </section>
 
     <section class="passo">
@@ -85,8 +86,8 @@
       <h2><span class="n">4</span> Conferir de verdade</h2>
       <p>Teste que só clica pode <b>passar com a tela errada</b>. Garanta que ele confere algo que só aparece quando deu certo (ex.: <i>Bem-vindo</i>):</p>
       <ul>
-        <li><b>Gravando:</b> use os botões de <b>verificar (assert)</b> da barra do gravador.</li>
-        <li><b>Montando à mão</b> (em <b>Avançado</b>): adicione o passo <i>Verificar que aparece o texto</i>.</li>
+        <li><b>Gravando:</b> ao fechar o Chrome, o Roteiro pergunta <b>como o teste sabe que deu certo</b>. Escreva o texto e clique em <b>Adicionar verificação</b>.</li>
+        <li><b>Montando à mão</b> (em <b>Avançado</b>): adicione o passo <i>Verificar que aparece o texto</i>. Nos passos de preencher e clicar, escreva o nome do campo ou botão <b>exatamente como aparece na tela</b>.</li>
       </ul>
       <p class="dica">Teste gravado no Chrome mostra um aviso amarelo e roda exatamente como foi gravado (não é editado aqui).</p>
     </section>
@@ -121,7 +122,7 @@
         <tr><td>"Não consegui abrir o endereço"</td><td>Confira a URL do ambiente e se está na VPN/rede.</td></tr>
         <tr><td>"O ambiente… não tem URL"</td><td>Preencha a URL em <b>1. Ambiente</b>.</td></tr>
         <tr><td>"Endereço não permitido"</td><td>Abra por <span class="tec">127.0.0.1:4173</span>.</td></tr>
-        <tr><td>Apaguei um teste sem querer</td><td>Há cópias em <span class="tec">.roteiro/backup</span>.</td></tr>
+        <tr><td>Apaguei um teste sem querer</td><td>Em <b>3. Rodar os testes</b>, abra <b>Recuperar um teste excluído</b> e clique em <b>Recuperar</b>.</td></tr>
       </table>
     </section>
   </div>

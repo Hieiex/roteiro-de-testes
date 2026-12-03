@@ -52,6 +52,7 @@
   .legend .typ { min-width:110px; font-weight:700; }
   .legend .ex { color:#94a3b8; font-size:0.72rem; }
   .warn { background:#450a0a; border:1px solid #7f1d1d; color:#fca5a5; padding:10px 12px; border-radius:8px; margin-top:10px; font-size:0.82rem; }
+  .info { background:#0c2a3f; border:1px solid #38bdf8; color:#bae6fd; padding:10px 12px; border-radius:8px; margin-top:10px; font-size:0.85rem; }
   .runner-box { background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:12px; min-height:180px; font-family:'SF Mono',Consolas,monospace; font-size:0.78rem; color:var(--text); white-space:pre-wrap; word-break:break-word; }
   .tabs { display:flex; gap:6px; margin-bottom:12px; }
   .tab-btn { font-size:0.82rem; padding:6px 12px; background:#334155; color:var(--muted); border:none; border-radius:8px; cursor:pointer; }
@@ -80,6 +81,12 @@
   details.mini > summary { cursor:pointer; color:var(--muted); font-size:0.85rem; }
   details.mini[open] > summary { margin-bottom:6px; }
   .barra a { color:#38bdf8; }
+  .caixa-verif { background:#0f172a; border:1px solid var(--amber); border-radius:8px; padding:12px 14px; margin-top:10px; }
+  .caixa-verif b { color:var(--amber); }
+  .caixa-verif input { max-width:460px; }
+  .passos-pt { margin:8px 0 4px 22px; font-size:0.85rem; color:var(--text); }
+  .passos-pt li { margin:3px 0; }
+  button.mini-btn { min-height:24px; padding:0 8px; font-size:0.75rem; margin-left:6px; vertical-align:middle; }
   footer { color:var(--muted); font-size:0.78rem; text-align:center; margin-top:20px; }
 </style>
 </head>
@@ -99,17 +106,17 @@
   <h2>1. Ambiente</h2>
   <input id="engine" type="hidden" value="playwright" />
   <p class="ajuda">Escolha onde os testes vão rodar. Cada ambiente guarda a sua URL, e-mail e senha (ex.: local, qa). O mesmo teste roda em qualquer um: é só trocar aqui.</p>
-  <label>Ambiente</label>
+  <label for="ambiente">Ambiente</label>
   <div class="actions" style="margin:0;">
     <select id="ambiente" style="max-width:240px;"></select>
     <button id="ambNovo" class="secondary" type="button">+ Novo ambiente</button>
     <button id="ambExcluir" class="quiet" type="button">Excluir ambiente</button>
   </div>
-  <label>URL do sistema</label>
+  <label for="url">URL do sistema</label>
   <input id="url" placeholder="https://ambiente-qa.com.br" />
-  <label>E-mail</label>
+  <label for="email">E-mail</label>
   <input id="email" placeholder="usuario@exemplo.com" />
-  <label>Senha</label>
+  <label for="senha">Senha</label>
   <input id="senha" type="password" placeholder="••••••••" />
   <p id="ambStatus" class="status"></p>
 </div>
@@ -117,15 +124,20 @@
 <div class="panel">
   <h2>2. Gravar um teste</h2>
   <p class="ajuda">Dê um nome, clique em <b>Gravar no Chrome</b> e use o sistema como no dia a dia. Ao <b>fechar a janela</b> do Chrome, o teste fica salvo e aparece na lista abaixo.</p>
-  <label>Nome do teste</label>
+  <div class="info" style="margin:0 0 12px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;">
+    <span><b>Primeira vez?</b> Veja um teste de verdade rodando num sistema de exemplo, sem configurar nada.</span>
+    <button class="btnExemplo" type="button">▶ Experimentar com um teste de exemplo</button>
+  </div>
+  <label for="testName">Nome do teste</label>
   <input id="testName" placeholder="ex.: login-valido" />
   <div class="actions">
     <button id="recordChrome" class="primary" type="button">Gravar no Chrome</button>
   </div>
   <p id="recordStatus" class="status"></p>
+  <div id="verifGravacao"></div>
   <details class="mini">
     <summary>Importar uma gravação feita em outro lugar</summary>
-    <label>Arquivo exportado pelo Recorder do Chrome (.json ou .js)</label>
+    <label for="chromeFile">Arquivo exportado pelo Recorder do Chrome (.json ou .js)</label>
     <input id="chromeFile" type="file" accept=".json,.js,application/json,text/javascript" />
   </details>
 </div>
@@ -140,8 +152,17 @@
   </div>
   <div id="batchList" class="step-list" style="max-height:220px;"></div>
   <div id="batchExcluirMsg" class="status" style="display:none;"></div>
+  <details class="mini" id="recuperar">
+    <summary>Recuperar um teste excluído ou uma versão anterior</summary>
+    <label for="copias">Cópias guardadas (da mais nova para a mais antiga)</label>
+    <div class="actions" style="margin-top:0;">
+      <select id="copias" style="max-width:460px;margin:0;"></select>
+      <button id="restaurar" type="button">Recuperar</button>
+    </div>
+    <p id="restaurarMsg" class="status"></p>
+  </details>
   <label style="margin-top:10px;"><input id="batchHeaded" type="checkbox" style="display:inline;width:auto;margin:0 6px 0 0;" /> Ver o navegador rodando (um teste por vez, mais lento)</label>
-  <label>Testes ao mesmo tempo (sem ver o navegador)</label>
+  <label for="batchWorkers">Testes ao mesmo tempo (sem ver o navegador)</label>
   <select id="batchWorkers" style="max-width:120px;"><option>1</option><option selected>2</option><option>3</option><option>4</option></select>
   <div class="actions">
     <button id="batchRun" class="primary" type="button">Rodar selecionados</button>
@@ -163,8 +184,10 @@
     <button id="newTest" class="secondary" type="button">Novo teste (limpar)</button>
     <button id="deleteTest" class="danger" type="button">Excluir teste</button>
   </div>
-  <div id="aviso" class="warn" style="display:none;"></div>
+  <div id="aviso" class="info" style="display:none;"></div>
+  <div id="passosGravados"></div>
 
+  <div id="editorPassos">
   <h3>Passos</h3>
   <div class="actions" style="margin-bottom:10px;">
     <select id="tipo" style="max-width:460px;">
@@ -192,6 +215,7 @@
     <button id="up" class="secondary">↑ Subir</button>
     <button id="down" class="secondary">↓ Descer</button>
     <button id="del" class="quiet">🗑 Excluir</button>
+  </div>
   </div>
 
   <h3>Executar e salvar</h3>
@@ -275,9 +299,13 @@
     if (!aviso) return;
     aviso.style.display = somenteLeitura ? 'block' : 'none';
     aviso.textContent = somenteLeitura
-      ? 'Este teste foi gravado no Chrome e tem passos que o editor não consegue mostrar (a lista abaixo é parcial). Para não perder nada, ele não é regravado por aqui: "Ver no navegador", "Rodar sem abrir" e o lote rodam o arquivo exatamente como foi gravado. Para mudar, edite o arquivo em tests/e2e/gravados ou grave de novo com outro nome.'
+      ? 'Este teste foi gravado no Chrome. Ele roda exatamente como foi gravado. Abaixo está o que ele faz, em português: dá para excluir um passo e acrescentar uma verificação no fim. Para trocar ou incluir passos no meio, grave de novo.'
       : '';
     save.disabled = !!somenteLeitura;
+    // A lista do editor seria parcial (e confunde): no lugar dela fica "O que este teste faz".
+    const editorPassos = document.getElementById('editorPassos');
+    if (editorPassos) editorPassos.style.display = somenteLeitura ? 'none' : '';
+    if (!somenteLeitura) { const p = document.getElementById('passosGravados'); if (p) p.innerHTML = ''; }
   }
 
   function playwrightFileName() {
@@ -292,8 +320,8 @@
 
   const STEP_HELP = {
     navegar: 'Abre uma nova página / recarrega a aba. Ex.: https://sistema-exemplo.com',
-    preencher: 'Digita um valor em um campo de texto. Ex.: input[name="email"]',
-    clicar: 'Clica em um botão ou link. Ex.: button, a[href="/produtos"]',
+    preencher: 'Digita um valor em um campo. No 1º espaço, escreva o nome do campo exatamente como aparece na tela (ex.: E-mail). No 2º, o que digitar. Use {{email}} ou {{senha}} para o login do ambiente.',
+    clicar: 'Clica em um botão ou link. Escreva o nome exatamente como aparece na tela (ex.: Entrar, Salvar, Configurações).',
     escolher: 'Escolhe uma opção de um select. No seletor, o select ou o rótulo. No valor, o value da opção. Ex.: País → Brasil',
     url: 'Espera a URL chegar na rota e a página terminar de carregar. Ex.: /produtos',
     aparece: 'Confere que um texto aparece na tela. Escreva só o texto. Ex.: Bem-vindo',
@@ -307,8 +335,8 @@
   // [texto do 1º campo, texto do 2º campo]; '' no 2º campo esconde o campo
   const PLACEHOLDERS = {
     navegar: ['Endereço da página (URL)', ''],
-    preencher: ['Campo (ex.: #email ou nome do campo)', 'O que digitar (ou {{email}} / {{senha}})'],
-    clicar: ['Botão ou texto a clicar', ''],
+    preencher: ['Nome do campo na tela (ex.: E-mail)', 'O que digitar (ou {{email}} / {{senha}})'],
+    clicar: ['Nome do botão ou link na tela (ex.: Entrar)', ''],
     tecla: ['Tecla (Enter, Tab...)', ''],
     tela: ['Largura', 'Altura'],
     escolher: ['Campo da lista', 'Opção a escolher'],
@@ -478,9 +506,9 @@
       if (s.type !== 'nota' && s.type !== 'ss' && !(s.selector || '').trim()) invalid.push(i + 1);
     });
     if (invalid.length) {
-      log.textContent = 'Seletor vazio no(s) passo(s) ' + invalid.join(', ') + '.';
+      log.textContent = 'Falta preencher o 1º espaço no(s) passo(s) ' + invalid.join(', ') + '.';
       result.className = 'result fail';
-      result.textContent = 'Falta o seletor nos passos acima.';
+      result.textContent = 'Falta preencher o 1º espaço no(s) passo(s) ' + invalid.join(', ') + ' (o nome do campo, botão, texto ou endereço).';
       return '';
     }
 
@@ -503,6 +531,14 @@
       lines.push("    const ehLista = await campo.evaluate((el) => el.tagName === 'SELECT');");
       lines.push("    if (ehLista) await campo.selectOption(valor); else await campo.fill(valor);");
       lines.push("  }");
+    }
+
+    // Seletor técnico (#id, .classe, input[name=x], text=..., xpath) ou nome como aparece na tela ("E-mail", "Entrar")?
+    function ehSeletor(selector) {
+      const raw = String(selector || '').trim();
+      if (/^(#|\.|\[|\/\/|xpath=|css=|text=|role=|id=)/i.test(raw)) return true;
+      if (/^(a|button|input|select|textarea|form|label|div|span|p|h[1-6]|li|img|nav|header|footer|main|section)$/.test(raw)) return true;
+      return /^[a-z][a-z0-9-]*[.#\[]\S*$/i.test(raw) || /\S\s*>\s*\S/.test(raw);
     }
 
     function clickSelector(selector) {
@@ -530,9 +566,22 @@
           result.className = 'result fail';
           return '';
         }
+        if (!ehSeletor(s.selector)) {
+          // Nome como aparece na tela: procura o campo pelo rótulo ou pelo texto de exemplo dentro dele.
+          const nome = "'" + jsString(String(s.selector).trim()) + "'";
+          lines.push(pad + "await page.getByLabel(" + nome + ").or(page.getByPlaceholder(" + nome + ")).first().fill(" + filled + ");");
+          continue;
+        }
         lines.push(pad + (String(s.selector || '').startsWith('text=')
           ? "await preencherRotulo('" + jsString(s.selector.slice(5)) + "', " + filled + ");"
           : "await page.fill(" + sel + ", " + filled + ");"));
+        continue;
+      }
+      if (s.type === 'clicar' && !ehSeletor(s.selector)) {
+        // Nome como aparece na tela: um botão ou link com esse nome; se não houver, um texto exatamente igual.
+        // (Antes clicava no primeiro texto que combinasse, e "Login" acertava o título "Login Page".)
+        const nome = "'" + jsString(String(s.selector).trim()) + "'";
+        lines.push(pad + "await page.getByRole('button', { name: " + nome + " }).or(page.getByRole('link', { name: " + nome + " })).or(page.getByText(" + nome + ", { exact: true })).first().click();");
         continue;
       }
       if (s.type === 'clicar') {
@@ -750,6 +799,7 @@
         if (recordStatus) recordStatus.textContent = 'Gravação salva. Ela já está carregada abaixo: confira e rode.';
         await refreshSavedTests(lastRecorded ? 'playwright|' + lastRecorded : '');
         await loadSelected();
+        if (lastRecorded) await pedirVerificacaoDaGravacao(lastRecorded);
         return;
       }
       if (data.status === 'passed') {
@@ -1043,8 +1093,17 @@
         const rest = line.slice(label.end);
         const call = rest.match(/\.(selectOption|fill)\(/);
         if (!call) return;
+        const argText = rest.slice(call.index + call[0].length);
         const arg = readQuoted(rest, call.index + call[0].length);
-        loaded.steps.push({ type: call[1] === 'selectOption' ? 'escolher' : 'preencher', selector: 'text=' + label.value, value: arg ? arg.value : '', note: '' });
+        const value = argText.startsWith('EMAIL') ? '{{email}}' : argText.startsWith('PASSWORD') ? '{{senha}}' : (arg ? arg.value : '');
+        // Passo escrito com o nome da tela (rótulo ou texto de exemplo): volta ao editor do mesmo jeito.
+        const peloNome = call[1] === 'fill' && rest.startsWith(').or(page.getByPlaceholder(');
+        loaded.steps.push({ type: call[1] === 'selectOption' ? 'escolher' : 'preencher', selector: (peloNome ? '' : 'text=') + label.value, value: value, note: '' });
+        return;
+      }
+      if (line.startsWith("await page.getByRole('button', { name: ") && /\)\.first\(\)\.click\(\);$/.test(line)) {
+        const nome = readQuoted(line, line.indexOf('name: ') + 6);
+        if (nome) loaded.steps.push({ type: 'clicar', selector: nome.value, value: '', note: '' });
         return;
       }
       if (line.startsWith('await page.keyboard.press(')) {
@@ -1181,12 +1240,100 @@
         return;
       }
       applyLoaded(loaded, fileName);
+      mostrarPassosGravados(data);
     } catch (err) {
       status.textContent = 'Recarregue esta página em http://127.0.0.1:4173.';
     }
   }
 
   on(reloadTest, 'click', () => loadSelected());
+
+  // ---------- Verificação sem código ----------
+  // Caixa "Que texto aparece quando deu certo?": acrescenta a verificação no fim do teste (inclusive gravado no Chrome).
+  function caixaVerificacao(fileName, titulo, aoTerminar) {
+    const box = document.createElement('div');
+    box.className = 'caixa-verif';
+    box.innerHTML = '<b>' + esc(titulo) + '</b>' +
+      '<p class="ajuda" style="margin:4px 0 0;">Escreva um texto que <b>só aparece quando deu certo</b> (ex.: Bem-vindo, Cadastro salvo). Sem isso o teste só clica e passa mesmo com a tela errada.</p>' +
+      '<label for="verifTexto-' + esc(fileName) + '" style="margin-top:8px;">Texto que deve aparecer na tela</label>' +
+      '<div class="actions" style="margin-top:0;"><input id="verifTexto-' + esc(fileName) + '" placeholder="ex.: Bem-vindo" style="margin:0;" />' +
+      '<button type="button" class="primary" data-acao="add">Adicionar verificação</button>' +
+      '<button type="button" data-acao="pular">Agora não</button></div>' +
+      '<p class="status"></p>';
+    const input = box.querySelector('input');
+    const msg = box.querySelector('.status');
+    box.querySelector('[data-acao="pular"]').onclick = () => box.remove();
+    const enviar = async () => {
+      const texto = input.value.trim();
+      if (!texto) { msg.textContent = 'Preencha o texto que deve aparecer na tela.'; input.focus(); return; }
+      msg.textContent = 'Adicionando...';
+      try {
+        const res = await fetch('/api/tests/verificacao', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fileName, texto }) });
+        if (!res.ok) { msg.textContent = await res.text(); return; }
+        const dados = await res.json();
+        box.innerHTML = '<span style="color:var(--green);">✔ Pronto: o teste agora confere se aparece "' + esc(texto) + '". Rode o teste para ver.</span>';
+        if (window.roteiroRecarregarLista) window.roteiroRecarregarLista();
+        if (aoTerminar) aoTerminar(dados);
+      } catch (e) {
+        msg.textContent = 'Não foi possível. Abra o Roteiro em http://127.0.0.1:4173.';
+      }
+    };
+    box.querySelector('[data-acao="add"]').onclick = enviar;
+    input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') enviar(); });
+    return box;
+  }
+
+  async function infoDoTeste(fileName) {
+    try {
+      const res = await fetch('/api/tests/file?engine=playwright&name=' + encodeURIComponent(fileName));
+      return res.ok ? await res.json() : null;
+    } catch (e) { return null; }
+  }
+
+  // Depois de gravar: se o teste não confere nada, pede o texto na hora, enquanto a pessoa lembra da tela.
+  async function pedirVerificacaoDaGravacao(fileName) {
+    const lugar = document.getElementById('verifGravacao');
+    lugar.innerHTML = '';
+    const info = await infoDoTeste(fileName);
+    if (!info || !info.semVerificacao) return;
+    const box = caixaVerificacao(fileName, 'Falta uma coisa: como o teste sabe que deu certo?', () => loadSelected());
+    lugar.appendChild(box);
+    box.querySelector('input').focus();
+  }
+
+  // Teste gravado no Chrome (só leitura): mostra os passos em português e permite acrescentar uma verificação.
+  function mostrarPassosGravados(data) {
+    const lugar = document.getElementById('passosGravados');
+    lugar.innerHTML = '';
+    if (!somenteLeitura || !data) return;
+    const passos = data.passosComLinha || (data.passos || []).map((texto) => ({ texto, linha: -1 }));
+    const bloco = document.createElement('div');
+    bloco.innerHTML = '<h3>O que este teste faz</h3>' + (passos.length
+      ? '<ol class="passos-pt">' + passos.map((p, i) => '<li><span>' + esc(p.texto) + '</span>' +
+          (p.linha >= 0 ? ' <button type="button" class="quiet mini-btn" data-passo="' + i + '" title="Tira este passo do teste (fica uma cópia de segurança)">Excluir</button>' : '') +
+          '</li>').join('') + '</ol>' +
+        '<p class="ajuda" style="font-size:0.8rem;">Um passo errado ou a mais? Clique em <b>Excluir</b> ao lado dele. A versão anterior fica guardada e pode ser recuperada em "3. Rodar os testes".</p>'
+      : '<p class="ajuda">Não consegui descrever os passos deste teste.</p>');
+    bloco.querySelectorAll('[data-passo]').forEach((btn) => {
+      btn.onclick = async () => {
+        const p = passos[Number(btn.dataset.passo)];
+        if (!window.confirm('Excluir este passo do teste?\n\n' + p.texto + '\n\nA versão anterior fica guardada nas cópias de segurança.')) return;
+        btn.disabled = true;
+        try {
+          const res = await fetch('/api/tests/passo/excluir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fileName: data.fileName, linha: p.linha, texto: p.texto }) });
+          if (!res.ok) { status.textContent = await res.text(); btn.disabled = false; return; }
+          await loadSelected();
+          status.textContent = 'Passo excluído: ' + p.texto + '. Rode o teste para conferir.';
+          if (window.roteiroRecarregarLista) window.roteiroRecarregarLista();
+        } catch (e) {
+          status.textContent = 'Não consegui excluir. Recarregue esta página.';
+          btn.disabled = false;
+        }
+      };
+    });
+    lugar.appendChild(bloco);
+    lugar.appendChild(caixaVerificacao(data.fileName, data.semVerificacao ? 'Este teste não confere nada. Adicione uma verificação:' : 'Adicionar mais uma verificação no fim', () => loadSelected()));
+  }
 
   // Excluir teste (usado aqui e na lista de "3. Rodar os testes"). Guarda cópia em .roteiro/backup.
   // A mensagem aparece junto da lista de testes (a seção Avançado pode estar fechada) e também em Avançado.
@@ -1217,6 +1364,7 @@
     }
   }
   window.roteiroExcluirTeste = excluirTeste;
+  window.roteiroRecarregarTudo = () => refreshSavedTests();
   on(document.getElementById('deleteTest'), 'click', () => {
     const picked = savedTests.value;
     excluirTeste(picked.indexOf('|') >= 0 ? picked.slice(picked.indexOf('|') + 1) : '');
@@ -1254,7 +1402,7 @@
       const marcados = new Set(Array.from(listEl.querySelectorAll('input:checked')).map((c) => c.value));
       const primeira = !listEl.children.length;
       const conhecidos = new Set(Array.from(listEl.querySelectorAll('input[type=checkbox]')).map((c) => c.value));
-      listEl.innerHTML = files.length ? '' : '<div class="step" style="color:#94a3b8">Nenhum teste salvo ainda.</div>';
+      listEl.innerHTML = files.length ? '' : '<div class="step" style="color:#94a3b8;flex-wrap:wrap;">Nenhum teste salvo ainda. Grave um no passo 2, ou <button class="btnExemplo" type="button" style="min-height:30px;">▶ experimente o teste de exemplo</button></div>';
       files.forEach((f) => {
         const row = document.createElement('label');
         row.className = 'step';
@@ -1392,7 +1540,14 @@
     const started = Date.now();
     while (Date.now() - started < 3600000) {
       await new Promise((r) => setTimeout(r, 1000));
-      const data = await (await fetch('/api/run')).json();
+      let data;
+      try {
+        data = await (await fetch('/api/run')).json();
+      } catch (e) {
+        summary.className = 'result fail';
+        summary.textContent = 'Perdi a conexão com o Roteiro no meio da execução. Confira se a janela preta continua aberta e recarregue esta página.';
+        return;
+      }
       if (data.status === 'running') { botao.style.display = 'inline-block'; continue; }
       if (data.status === 'stopped') {
         summary.className = 'result pending';
@@ -1416,7 +1571,8 @@
     if (falhos.length) rodarLote(falhos.slice());
   };
 
-  async function rodarLote(files) {
+  async function rodarLote(files, verNavegador) {
+    const headed = verNavegador === undefined ? $('batchHeaded').checked : verNavegador;
     runBtn.disabled = true;
     $('batchFalhos').disabled = true;
     if (window.roteiroSalvarAmbiente) await window.roteiroSalvarAmbiente();
@@ -1427,7 +1583,7 @@
     try {
       const res = await fetch('/api/run-all', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ files, headed: $('batchHeaded').checked, workers: Number($('batchWorkers').value) })
+        body: JSON.stringify({ files, headed, workers: Number($('batchWorkers').value) })
       });
       if (!res.ok) { summary.className = 'result fail'; summary.textContent = await res.text(); }
       else await poll();
@@ -1572,6 +1728,60 @@
   };
 
   carregarAmbientes();
+
+  // Teste de exemplo: cria, mostra na lista e roda com o navegador aberto, para ver o ciclo inteiro.
+  document.addEventListener('click', async (ev) => {
+    const btn = ev.target.closest('.btnExemplo');
+    if (!btn) return;
+    ev.preventDefault();
+    btn.disabled = true;
+    try {
+      const res = await fetch('/api/exemplo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      if (!res.ok) { summary.style.display = 'block'; summary.className = 'result fail'; summary.textContent = await res.text(); return; }
+      const { fileName } = await res.json();
+      if (window.roteiroRecarregarTudo) await window.roteiroRecarregarTudo(); else await loadList();
+      $('batchPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      summary.style.display = 'block';
+      summary.className = 'result pending';
+      summary.textContent = 'Abrindo o navegador: veja o teste preencher o login e conferir a mensagem de boas-vindas sozinho...';
+      await rodarLote([fileName], true);
+      if (!summary.classList.contains('pass')) return;
+      results.insertAdjacentHTML('beforeend', '<p class="ajuda" style="margin-top:8px;">Pronto, esse é o ciclo: <b>gravar</b>, <b>rodar</b>, <b>ver o resultado</b>. Para ver como o teste foi montado, abra <b>Avançado</b> e escolha <b>exemplo-login</b>. Dica: troque o texto do último passo e rode de novo para ver como uma falha aparece.</p>');
+    } catch (e) {
+      summary.style.display = 'block';
+      summary.textContent = 'Não foi possível. Abra o Roteiro em http://127.0.0.1:4173.';
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  // Recuperar cópias de segurança (.roteiro/backup) sem mexer em pastas.
+  async function carregarCopias() {
+    const sel = $('copias');
+    try {
+      const { copias } = await (await fetch('/api/backups')).json();
+      sel.innerHTML = copias.length
+        ? copias.map((c) => '<option value="' + esc(c.arquivo) + '">' + esc(c.teste) + ' — guardada em ' + esc(new Date(c.quando).toLocaleString('pt-BR')) + '</option>').join('')
+        : '<option value="">Nenhuma cópia guardada ainda</option>';
+      $('restaurar').disabled = !copias.length;
+    } catch (e) {
+      sel.innerHTML = '<option value="">Abra por http://127.0.0.1:4173</option>';
+    }
+  }
+  $('recuperar').addEventListener('toggle', () => { if ($('recuperar').open) carregarCopias(); });
+  $('restaurar').onclick = async () => {
+    const arquivo = $('copias').value;
+    if (!arquivo) return;
+    const nome = $('copias').selectedOptions[0].textContent.split(' — ')[0];
+    if (!window.confirm('Recuperar o teste "' + nome + '"?\n\nSe ele existir hoje, a versão atual também fica guardada como cópia.')) return;
+    try {
+      const res = await fetch('/api/backups/restaurar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ arquivo }) });
+      $('restaurarMsg').textContent = res.ok ? '✔ Teste "' + nome + '" recuperado. Ele já está na lista acima.' : 'Não consegui recuperar: ' + await res.text();
+      if (res.ok) { if (window.roteiroRecarregarTudo) window.roteiroRecarregarTudo(); else loadList(); carregarCopias(); }
+    } catch (e) {
+      $('restaurarMsg').textContent = 'Não consegui recuperar. Recarregue esta página.';
+    }
+  };
 
   window.roteiroRecarregarLista = loadList;
   loadList();

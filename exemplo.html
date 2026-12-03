@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sistema de exemplo · Roteiro</title>
+<style>
+  * { box-sizing:border-box; }
+  body { font-family:system-ui,-apple-system,sans-serif; background:#f1f5f9; color:#0f172a; margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; }
+  main { background:#fff; border-radius:12px; box-shadow:0 4px 24px rgba(15,23,42,.12); padding:32px; width:100%; max-width:380px; }
+  h1 { font-size:1.3rem; margin:0 0 4px; }
+  p.sub { color:#64748b; font-size:.88rem; margin:0 0 20px; }
+  label { display:block; font-size:.85rem; font-weight:600; margin:12px 0 4px; }
+  input { width:100%; padding:10px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:.95rem; }
+  button { margin-top:18px; width:100%; padding:11px; border:0; border-radius:8px; background:#2563eb; color:#fff; font-size:1rem; font-weight:600; cursor:pointer; }
+  #msg { margin-top:14px; font-size:.9rem; color:#b91c1c; min-height:1.2em; }
+  .dica { margin-top:20px; font-size:.78rem; color:#64748b; border-top:1px solid #e2e8f0; padding-top:12px; }
+</style>
+</head>
+<body>
+<!-- Sistema de mentira, servido pelo próprio Roteiro, para o "teste de exemplo" funcionar sem internet. -->
+<main id="login">
+  <h1>Sistema de exemplo</h1>
+  <p class="sub">Uma tela de login de mentira para treinar.</p>
+  <label for="email">E-mail</label>
+  <input id="email" type="email" placeholder="seu@email.com" autocomplete="off" />
+  <label for="senha">Senha</label>
+  <input id="senha" type="password" autocomplete="off" />
+  <button id="entrar" type="button">Entrar</button>
+  <p id="msg" role="alert"></p>
+  <p class="dica">Para entrar: <b>maria@exemplo.com</b> e senha <b>1234</b>.</p>
+</main>
+<main id="painel" hidden>
+  <h1>Bem-vinda, Maria!</h1>
+  <p class="sub">Você entrou no sistema de exemplo.</p>
+  <button id="sair" type="button">Sair</button>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  $('entrar').addEventListener('click', () => {
+    const ok = $('email').value.trim().toLowerCase() === 'maria@exemplo.com' && $('senha').value === '1234';
+    if (!ok) { $('msg').textContent = 'E-mail ou senha incorretos.'; return; }
+    $('login').hidden = true;
+    $('painel').hidden = false;
+  });
+  $('senha').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('entrar').click(); });
+  $('sair').addEventListener('click', () => location.reload());
+</script>
+</body>
+</html>
