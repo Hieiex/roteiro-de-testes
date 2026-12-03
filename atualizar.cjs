@@ -78,7 +78,13 @@ if (contagem === 0) {
 if (soVerificar) terminar({ estado: 'disponivel', quantidade: contagem, novidades: novidades }, 0);
 
 // ---------- 3. Não sobrescrever alterações feitas nesta máquina ----------
-const sujo = saida(git(['status', '--porcelain', '--untracked-files=no'], 15000));
+// O package-lock.json é regerado pelo npm (versões antigas do Roteiro rodavam "npm install", que o reescreve).
+// Não é uma alteração de quem usa: volta ao original antes de conferir o resto.
+let sujo = saida(git(['status', '--porcelain', '--untracked-files=no'], 15000));
+if (/^\s*M\s+package-lock\.json$/m.test(sujo)) {
+  git(['checkout', '--', 'package-lock.json'], 15000);
+  sujo = saida(git(['status', '--porcelain', '--untracked-files=no'], 15000));
+}
 if (sujo) {
   erro('Alguns arquivos do próprio Roteiro foram alterados neste computador, e não vou sobrescrevê-los:\n' + sujo +
     '\nPeça ajuda a quem mantém o Roteiro.');

@@ -199,7 +199,15 @@ async function encerrarRoteiroAntigo() {
   const mudou = temDeps && lerMarcador() !== '' && lerMarcador() !== impressaoDasDeps();
   if (!temDeps || forcarDeps || mudou) {
     dizer([temDeps ? 'Atualizando as dependências. Pode levar alguns minutos...' : 'Primeira vez: instalando dependências. Pode levar alguns minutos...']);
-    const r = executar('npm', ['install', '--no-audit', '--no-fund']);
+    // "npm ci" instala exatamente o que está no package-lock.json e NÃO o reescreve. Com "npm install" o lock
+    // mudava nesta máquina e a atualização automática recusava ("arquivos do Roteiro alterados").
+    const temLock = fs.existsSync(path.join(raiz, 'package-lock.json'));
+    let r = executar('npm', [temLock ? 'ci' : 'install', '--no-audit', '--no-fund']);
+    if (r.status !== 0 && temLock) {
+      // Lock fora de sincronia com o package.json: tenta o install normal e desfaz a mudança no lock.
+      r = executar('npm', ['install', '--no-audit', '--no-fund']);
+      spawnSync('git', ['checkout', '--', 'package-lock.json'], { cwd: raiz, stdio: 'ignore' });
+    }
     if (r.status !== 0) {
       if (!temDeps) {
         falhar([
