@@ -1,0 +1,32 @@
+# Roda os testes da própria ferramenta (npm test) a cada envio para o GitHub e em cada pull request.
+# Se ficar vermelho, NÃO junte na main: quem usa o Roteiro receberia a versão quebrada no próximo "Atualizar".
+name: Testes do Roteiro
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  testes:
+    name: npm test (Node ${{ matrix.node }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      # npm ci falha se o package-lock.json estiver fora de sincronia com o package.json
+      # (foi isso que quebrava a atualização automática na versão 1.7.x).
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - name: O servidor e a página carregam sem erro de sintaxe
+        shell: bash
+        run: |
+          node --check servidor.js
+          node -e "const h=require('fs').readFileSync('roteiro.html','utf8');[...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].forEach((m)=>new Function(m[1]));console.log('roteiro.html ok')"
