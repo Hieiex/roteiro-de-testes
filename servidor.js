@@ -32,7 +32,8 @@ function listTests() {
     .map((name) => {
       let semVerificacao = false;
       try { semVerificacao = !hasVerification(fs.readFileSync(path.join(playwrightDir, name), 'utf8')); } catch { /* ignora */ }
-      return { name, engine: 'playwright', semVerificacao };
+      // O teste de exemplo roda na página de mentira do Roteiro, não no sistema: a tela o deixa fora do lote.
+      return { name, engine: 'playwright', semVerificacao, exemplo: name === EXEMPLO_ARQUIVO };
     });
 }
 
@@ -388,6 +389,15 @@ function classificarFalha(message) {
       tipo: 'ambiente',
       rotulo: 'Provável problema de ambiente ou acesso',
       dica: 'O teste nem chegou a usar o sistema. Confira a URL do ambiente, a VPN/internet e se o sistema está no ar, e rode de novo. Se o sistema estiver fora do ar, isso também vale um aviso aos devs.',
+    };
+  }
+  // Antes do "bug": numa verificação com mais de um elemento igual, o problema é o teste (ambíguo), não o
+  // sistema. Sem esta checagem, o Roteiro sugeria abrir bug para os devs por causa do "expect(" na mensagem.
+  if (/strict mode violation/.test(m)) {
+    return {
+      tipo: 'elemento',
+      rotulo: 'Teste ambíguo: mais de um elemento combina',
+      dica: 'Há mais de um elemento na tela com esse texto ou nome, e o teste não sabe qual usar. Não é bug do sistema: use um texto mais específico (que só aparece uma vez) ou grave de novo clicando em algo mais específico.',
     };
   }
   if (/expect\(|Expected (?:substring|string|pattern)|toBeVisible|toContainText|toHaveText|toHaveURL|waitForURL/.test(m)) {

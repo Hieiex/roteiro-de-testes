@@ -58,7 +58,15 @@ Nas próximas vezes não baixa nada e abre em poucos segundos, mesmo sem interne
 
 Você deve ver a tela **📝 Roteiro**, com os blocos **1. Ambiente**, **2. Gravar um teste** e **3. Rodar os testes**, e no topo **"Versão x.y.z"**.
 
-Se aparecer uma mensagem de erro na janela preta, vá para **Se algo der errado**, no fim deste manual.
+Agora faça a prova final, que leva menos de um minuto e não precisa configurar nada:
+
+1. Em **2. Gravar um teste**, clique em **▶ Experimentar com um teste de exemplo**.
+2. Uma janela do navegador abre sozinha, preenche um login de exemplo e fecha.
+3. Em **3. Rodar os testes** aparece **✔ exemplo de login**. Se apareceu, **a instalação está funcionando**.
+
+O teste de exemplo roda num "sistema de mentira" que o próprio Roteiro mostra, não no seu sistema. Ele fica na lista com a etiqueta **exemplo** e não entra quando você roda os seus testes. Quando não precisar mais dele, clique em **Excluir o teste de exemplo**.
+
+Se aparecer uma mensagem de erro na janela preta, ou o exemplo falhar, vá para **Se algo der errado**, no fim deste manual.
 
 ## Passo 5: configurar o ambiente
 
@@ -82,7 +90,7 @@ Volte ao Roteiro e aperte **F5**: os testes aparecem na lista de **3. Rodar os t
 
 ## Passo 7: rodar o primeiro teste
 
-1. Em **3. Rodar os testes**, marque o teste desejado.
+1. Em **3. Rodar os testes**, marque o teste desejado (o de exemplo fica desmarcado de propósito).
 2. Marque **"Ver o navegador rodando"** para acompanhar na tela (recomendado na primeira vez).
 3. Clique em **Rodar selecionados**.
 4. No fim aparece o resultado: **✔ passou** ou **✘ falhou** (com o passo e o motivo).

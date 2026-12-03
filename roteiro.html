@@ -1345,7 +1345,7 @@
   async function excluirTeste(fileName) {
     const nome = String(fileName || '').replace(/\.spec\.js$/, '');
     if (!nome) { avisoExcluir('Escolha um teste para excluir.', true); return; }
-    if (!window.confirm('Excluir o teste "' + nome + '"?\n\nUma cópia fica guardada em .roteiro/backup, caso precise recuperar.')) return;
+    if (!window.confirm('Excluir o teste "' + nome + '"?\n\nUma cópia fica guardada: dá para recuperar em "3. Rodar os testes" → "Recuperar um teste excluído".')) return false;
     try {
       const res = await fetch('/api/tests/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fileName }) });
       if (!res.ok) {
@@ -1357,8 +1357,9 @@
         steps = []; selectedStepIndex = -1; loadedFile = ''; somenteLeitura = ''; testNameInput.value = '';
         mostrarAviso(); renderList(); generateCode();
       }
-      avisoExcluir('Teste "' + nome + '" excluído. Cópia guardada em .roteiro/backup.', false);
+      avisoExcluir('Teste "' + nome + '" excluído. Se precisar, recupere em "Recuperar um teste excluído ou uma versão anterior".', false);
       refreshSavedTests();
+      return true;
     } catch (err) {
       avisoExcluir('Não consegui excluir. Recarregue esta página em http://127.0.0.1:4173.', true);
     }
@@ -1407,8 +1408,11 @@
         const row = document.createElement('label');
         row.className = 'step';
         row.style.cssText = 'cursor:pointer;margin:0;color:#e2e8f0;';
-        const on = primeira || marcados.has(f.name) || !conhecidos.has(f.name); // teste novo já vem marcado
-        row.innerHTML = '<input type="checkbox" ' + (on ? 'checked' : '') + ' value="' + esc(f.name) + '" style="display:inline;width:auto;margin:0;" /> ' + esc(f.name.replace(/\.spec\.js$/, '')) + (f.semVerificacao ? ' <span class="badge" style="color:#f59e0b" title="Este teste só clica e não confere o resultado">⚠ sem verificação</span>' : '') + ' <button type="button" class="quiet" data-excluir="' + esc(f.name) + '" style="margin-left:auto;min-height:28px;padding:0 10px;" title="Excluir este teste">Excluir</button>';
+        // Teste novo já vem marcado. O de exemplo, não: ele roda na página de mentira do Roteiro, e no lote
+        // apareceria como se tivesse rodado no ambiente escolhido.
+        const on = f.exemplo ? marcados.has(f.name) : (primeira || marcados.has(f.name) || !conhecidos.has(f.name));
+        row.innerHTML = '<input type="checkbox" ' + (on ? 'checked' : '') + ' value="' + esc(f.name) + '"' + (f.exemplo ? ' data-exemplo="1"' : '') + ' style="display:inline;width:auto;margin:0;" /> ' + esc(f.name.replace(/\.spec\.js$/, '')) +
+          (f.exemplo ? ' <span class="badge" style="color:#38bdf8" title="Roda no sistema de exemplo do Roteiro, não no seu. Fica fora de &quot;Marcar todos&quot;.">exemplo</span>' : '') + (f.semVerificacao ? ' <span class="badge" style="color:#f59e0b" title="Este teste só clica e não confere o resultado">⚠ sem verificação</span>' : '') + ' <button type="button" class="quiet" data-excluir="' + esc(f.name) + '" style="margin-left:auto;min-height:28px;padding:0 10px;" title="Excluir este teste">Excluir</button>';
         row.querySelector('[data-excluir]').addEventListener('click', (ev) => {
           ev.preventDefault(); ev.stopPropagation();
           if (window.roteiroExcluirTeste) window.roteiroExcluirTeste(f.name);
@@ -1420,7 +1424,7 @@
     }
   }
   const checks = () => Array.from(listEl.querySelectorAll('input[type=checkbox]'));
-  $('batchAll').onclick = () => checks().forEach((c) => { c.checked = true; });
+  $('batchAll').onclick = () => checks().forEach((c) => { c.checked = !c.dataset.exemplo; });
   $('batchNone').onclick = () => checks().forEach((c) => { c.checked = false; });
 
   function render(r) {
@@ -1517,7 +1521,13 @@
     } catch (e) { /* o acompanhamento mostra o estado real */ }
   });
 
-  results.addEventListener('click', (ev) => {
+  results.addEventListener('click', async (ev) => {
+    const exemplo = ev.target.closest('[data-excluir-exemplo]');
+    if (exemplo && window.roteiroExcluirTeste) {
+      const excluiu = await window.roteiroExcluirTeste(exemplo.dataset.excluirExemplo);
+      if (excluiu) exemplo.closest('.info').textContent = 'Teste de exemplo excluído. Agora é com você: grave o seu primeiro teste no passo 2.';
+      return;
+    }
     const btn = ev.target.closest('[data-trace]');
     if (btn) abrirTrace(btn.dataset.trace, btn.nextElementSibling);
     const bug = ev.target.closest('[data-bug]');
@@ -1746,7 +1756,9 @@
       summary.textContent = 'Abrindo o navegador: veja o teste preencher o login e conferir a mensagem de boas-vindas sozinho...';
       await rodarLote([fileName], true);
       if (!summary.classList.contains('pass')) return;
-      results.insertAdjacentHTML('beforeend', '<p class="ajuda" style="margin-top:8px;">Pronto, esse é o ciclo: <b>gravar</b>, <b>rodar</b>, <b>ver o resultado</b>. Para ver como o teste foi montado, abra <b>Avançado</b> e escolha <b>exemplo-login</b>. Dica: troque o texto do último passo e rode de novo para ver como uma falha aparece.</p>');
+      results.insertAdjacentHTML('beforeend', '<div class="info" style="margin-top:8px;">Pronto, esse é o ciclo: <b>gravar</b>, <b>rodar</b>, <b>ver o resultado</b>. Para ver como o teste foi montado, abra <b>Avançado</b> e escolha <b>exemplo-login</b>. Dica: troque o texto do último passo e rode de novo para ver como uma falha aparece.' +
+        '<br>O exemplo fica na lista com a etiqueta <b>exemplo</b> e não entra quando você roda os seus testes. Quando não precisar mais dele: ' +
+        '<button type="button" class="quiet" data-excluir-exemplo="' + esc(fileName) + '" style="margin-top:6px;">Excluir o teste de exemplo</button></div>');
     } catch (e) {
       summary.style.display = 'block';
       summary.textContent = 'Não foi possível. Abra o Roteiro em http://127.0.0.1:4173.';

@@ -102,6 +102,13 @@ test('passos do teste em português', () => {
   ]);
 });
 
+test('mais de um elemento numa verificação NÃO é sugerido como bug do sistema', () => {
+  const msg = "Error: expect(locator).toBeVisible() failed\n\nLocator: getByText('Sistema de exemplo')\nError: strict mode violation: getByText('Sistema de exemplo') resolved to 2 elements";
+  const c = classificarFalha(msg);
+  assert.equal(c.tipo, 'elemento');
+  assert.match(c.dica, /mais de um/i);
+});
+
 test('elemento não encontrado lembra de conferir o nome', () => {
   const c = classificarFalha("TimeoutError: page.fill: Timeout 15000ms exceeded. waiting for locator('Username')");
   assert.equal(c.tipo, 'elemento');

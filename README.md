@@ -67,7 +67,7 @@ Requisitos: a cópia precisa ter sido baixada com **git clone** (como na instala
 
 A tela segue três passos, de cima para baixo: **1. Ambiente → 2. Gravar um teste → 3. Rodar os testes**. A parte de montar passos à mão fica recolhida em **Avançado**.
 
-> **Primeira vez?** Clique em **▶ Experimentar com um teste de exemplo** (no passo 2). O Roteiro cria um teste pronto e roda com o navegador aberto num "sistema de exemplo" que ele mesmo mostra (funciona sem internet e sem configurar ambiente). Depois, abra **Avançado → exemplo-login** para ver como o teste foi montado, e troque o texto do último passo para ver como uma falha aparece.
+> **Primeira vez?** Clique em **▶ Experimentar com um teste de exemplo** (no passo 2). O Roteiro cria um teste pronto e roda com o navegador aberto num "sistema de exemplo" que ele mesmo mostra (funciona sem internet e sem configurar ambiente). Depois, abra **Avançado → exemplo-login** para ver como o teste foi montado, e troque o texto do último passo para ver como uma falha aparece. O exemplo fica na lista com a etiqueta **exemplo**, **desmarcado** e fora de "Marcar todos", para não se misturar com os testes do seu sistema; quando não precisar mais, use **Excluir o teste de exemplo**.
 
 1. Em **1. Ambiente**, escolha o **ambiente** (veja "Ambientes" abaixo), informe a **URL do sistema** e, se o teste precisar de login, o **e-mail** e a **senha**. Eles ficam só no seu computador (`ambientes.json`), nunca dentro dos testes.
 2. Em **2. Gravar um teste**, dê um **nome** ao teste (por exemplo `login-valido`).
@@ -142,6 +142,7 @@ Em todo teste que falha, o Roteiro **sugere a causa** com uma etiqueta e uma dic
 | 🐞 **Possível bug do sistema** | O teste chegou até uma verificação (um texto, um endereço) e o resultado não foi o esperado. | Reproduzir à mão; se repetir, abrir o bug. |
 | 🌐 **Provável problema de ambiente ou acesso** | Não conseguiu abrir o sistema (fora do ar, sem VPN/internet, certificado). | Conferir a URL do ambiente e a rede, e rodar de novo. |
 | 🧩 **Elemento não encontrado** | Um botão ou campo não foi achado ou está coberto. | Ver o passo a passo: se a tela mudou de propósito, gravar o teste de novo; se quebrou sem querer, é bug. |
+| 🧩 **Teste ambíguo: mais de um elemento combina** | O texto ou nome usado no teste aparece mais de uma vez na tela. | Não é bug do sistema: usar um texto que só aparece uma vez, ou gravar de novo. |
 | ❔ **Causa incerta** | Qualquer outro erro. | Ver o passo a passo e o detalhe técnico. |
 
 É uma **sugestão** baseada na mensagem de erro. Quem decide é a pessoa, depois de reproduzir à mão.
