@@ -27,3 +27,9 @@ tests/e2e/*
 !tests/e2e/gravados/
 tests/e2e/gravados/*
 !tests/e2e/gravados/.gitkeep
+!tests/unidade/
+!tests/unidade/*.test.js
+!exemplo.html
+!.github/
+!.github/workflows/
+!.github/workflows/*.yml

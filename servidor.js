@@ -32,7 +32,8 @@ function listTests() {
     .map((name) => {
       let semVerificacao = false;
       try { semVerificacao = !hasVerification(fs.readFileSync(path.join(playwrightDir, name), 'utf8')); } catch { /* ignora */ }
-      return { name, engine: 'playwright', semVerificacao };
+      // O teste de exemplo roda na página de mentira do Roteiro, não no sistema: a tela o deixa fora do lote.
+      return { name, engine: 'playwright', semVerificacao, exemplo: name === EXEMPLO_ARQUIVO };
     });
 }
 
@@ -73,6 +74,17 @@ function backupSeExistir(dest) {
   antigas.slice(0, Math.max(0, antigas.length - BACKUPS_POR_TESTE))
     .forEach((f) => { try { fs.unlinkSync(path.join(backupDir, f)); } catch { /* ignora */ } });
   return path.relative(root, copia).split(path.sep).join('/');
+}
+
+// Lista as cópias em .roteiro/backup: { arquivo, teste, quando (ISO) }.
+function listarCopias() {
+  let nomes = [];
+  try { nomes = fs.readdirSync(backupDir); } catch { return []; }
+  return nomes.map((arquivo) => {
+    const m = arquivo.match(/^([a-z0-9][a-z0-9-_]*)\.(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})-(\d{3})Z?\.bak$/);
+    if (!m) return null;
+    return { arquivo, teste: m[1], quando: m[2] + 'T' + m[3] + ':' + m[4] + ':' + m[5] + '.' + m[6] + 'Z' };
+  }).filter(Boolean).sort((a, b) => (a.quando < b.quando ? 1 : -1));
 }
 
 function send(res, status, body, type) {
@@ -171,10 +183,81 @@ function normalizeSpec(code) {
   return externalizeUrls(externalizeCredentials(code));
 }
 
+// O gravador do Playwright sempre escreve test('test', ...). Esse título aparece na lista de resultados e
+// no título do bug, então todo teste gravado virava "test". Troca pelo nome do arquivo (ex.: login-valido).
+function nomearTesteGravado(code, fileName) {
+  const nome = path.basename(String(fileName || ''), '.spec.js');
+  if (!nome) return String(code);
+  return String(code).replace(/^(\s*test\()(['"])test\2(\s*,\s*async)/m, "$1'" + jsLiteral(nome) + "'$3");
+}
+
+// Acrescenta "Verificar que aparece o texto" no fim do (último) teste do arquivo.
+function adicionarVerificacao(code, texto) {
+  const valor = String(texto || '').trim();
+  if (!valor) return null;
+  const linhas = String(code).split(/\r?\n/);
+  let fim = -1;
+  for (let i = linhas.length - 1; i >= 0; i -= 1) {
+    if (/^\}\);\s*$/.test(linhas[i])) { fim = i; break; }
+  }
+  if (fim < 0) return null;
+  linhas.splice(fim, 0, "  await expect(page.getByText('" + jsLiteral(valor) + "').first()).toBeVisible({ timeout: 15000 });");
+  let out = linhas.join('\n');
+  // Gravações antigas importavam só { test }: o expect precisa vir junto.
+  out = out.replace(/^import \{\s*test\s*\} from '@playwright\/test';/m, "import { test, expect } from '@playwright/test';");
+  return out;
+}
+
+// Teste de exemplo: abre o "sistema de mentira" servido pelo próprio Roteiro (/exemplo), então funciona sem
+// internet e sem configurar ambiente. Escrito no formato do editor, para dar para abrir em "Avançado" e mexer.
+const EXEMPLO_ARQUIVO = 'exemplo-login.spec.js';
+function exemploSpec(porta) {
+  return [
+    "import { test, expect } from '@playwright/test';",
+    '',
+    "test('exemplo de login', async ({ page }) => {",
+    '  test.setTimeout(90000);',
+    "  await page.goto('http://127.0.0.1:" + Number(porta) + "/exemplo');",
+    "  await page.getByLabel('E-mail').or(page.getByPlaceholder('E-mail')).first().fill('maria@exemplo.com');",
+    "  await page.getByLabel('Senha').or(page.getByPlaceholder('Senha')).first().fill('1234');",
+    "  await page.getByRole('button', { name: 'Entrar' }).or(page.getByRole('link', { name: 'Entrar' })).or(page.getByText('Entrar', { exact: true })).first().click();",
+    "  await expect(page.getByText('Bem-vinda, Maria!').first()).toBeVisible({ timeout: 15000 });",
+    '});',
+    '',
+  ].join('\n');
+}
+
+// Os passos do teste em português, para quem não lê código (usado na tela de testes gravados).
+// Cada passo com a linha do arquivo de onde veio (para poder excluir um passo pela tela).
+function linhasDosPassos(code) {
+  const passos = [];
+  String(code).split(/\r?\n/).forEach((raw, linha) => {
+    const l = raw.trim();
+    if (!/^(await |expect\()/.test(l) || /Promise\.race|waitForLoadState|waitForTimeout|setViewportSize/.test(l)) return;
+    passos.push({ linha, texto: descreverPasso(l) + valorDoPasso(l) });
+  });
+  return passos;
+}
+
+function passosDoTeste(code) {
+  return linhasDosPassos(code).map((p) => p.texto);
+}
+
+// Exclui o passo da linha indicada. Só aceita se a linha ainda descreve o mesmo passo que a pessoa viu
+// (o arquivo pode ter mudado) e se o passo cabe numa linha só (senão, apagar quebraria o teste).
+function excluirPasso(code, linha, textoVisto) {
+  const linhas = String(code).split(/\r?\n/);
+  const passo = linhasDosPassos(code).find((p) => p.linha === Number(linha));
+  if (!passo || passo.texto !== String(textoVisto)) return null;
+  if (!/;\s*$/.test(linhas[passo.linha])) return null;
+  linhas.splice(passo.linha, 1);
+  return linhas.join('\n');
+}
+
 function scrubFile(file) {
   try {
     const before = fs.readFileSync(file, 'utf8');
-    const after = normalizeSpec(before);
+    const after = nomearTesteGravado(normalizeSpec(before), file);
     if (after !== before) {
       backupSeExistir(file);
       fs.writeFileSync(file, after, 'utf8');
@@ -275,7 +358,7 @@ function explicarMotivo(message) {
     return 'A página não chegou no endereço esperado a tempo. O login pode ter falhado ou o sistema redirecionou para outro lugar.';
   }
   if (/Timeout \d+ms exceeded/.test(m) && /waiting for|locator|getBy/.test(m)) {
-    return 'Não encontrei esse elemento na tela a tempo. Ele pode ter mudado de nome ou de lugar, ou a página demorou.';
+    return 'Não encontrei esse elemento na tela a tempo. O nome pode estar diferente do que aparece na tela, ele pode ter mudado de lugar, ou a página demorou.';
   }
   if (/toContainText|toBeVisible|Expected (substring|string)|Expected:/.test(m)) {
     return 'O texto esperado não apareceu na tela.';
@@ -308,6 +391,15 @@ function classificarFalha(message) {
       dica: 'O teste nem chegou a usar o sistema. Confira a URL do ambiente, a VPN/internet e se o sistema está no ar, e rode de novo. Se o sistema estiver fora do ar, isso também vale um aviso aos devs.',
     };
   }
+  // Antes do "bug": numa verificação com mais de um elemento igual, o problema é o teste (ambíguo), não o
+  // sistema. Sem esta checagem, o Roteiro sugeria abrir bug para os devs por causa do "expect(" na mensagem.
+  if (/strict mode violation/.test(m)) {
+    return {
+      tipo: 'elemento',
+      rotulo: 'Teste ambíguo: mais de um elemento combina',
+      dica: 'Há mais de um elemento na tela com esse texto ou nome, e o teste não sabe qual usar. Não é bug do sistema: use um texto mais específico (que só aparece uma vez) ou grave de novo clicando em algo mais específico.',
+    };
+  }
   if (/expect\(|Expected (?:substring|string|pattern)|toBeVisible|toContainText|toHaveText|toHaveURL|waitForURL/.test(m)) {
     return {
       tipo: 'bug',
@@ -319,7 +411,7 @@ function classificarFalha(message) {
     return {
       tipo: 'elemento',
       rotulo: 'Elemento não encontrado: teste desatualizado ou bug de tela',
-      dica: 'Um botão ou campo não foi achado (ou está coberto). Abra o "Ver passo a passo": se a tela mudou de propósito, grave o teste de novo; se o elemento sumiu ou quebrou sem querer, é bug.',
+      dica: 'Um botão ou campo não foi achado (ou está coberto). Se você montou o passo à mão, confira se o nome está escrito exatamente como aparece na tela. Depois abra o "Ver passo a passo": se a tela mudou de propósito, grave o teste de novo; se o elemento sumiu ou quebrou sem querer, é bug.',
     };
   }
   return { tipo: 'incerto', rotulo: 'Causa incerta', dica: 'Veja o "Ver passo a passo" e o detalhe técnico. Reproduza à mão antes de abrir um bug.' };
@@ -331,12 +423,13 @@ function valorDoPasso(line) {
   const chamada = l.match(/\.(fill|selectOption)\((.*)\)\s*;?\s*$/) || l.match(/^await preencherRotulo\((.*)\)\s*;?\s*$/);
   if (!chamada) return '';
   const args = chamada[chamada.length - 1];
-  const v = args.match(/(?:^|,\s*)(EMAIL|PASSWORD|'(?:\'|[^'])*')\s*$/);
+  // O valor é o ÚLTIMO argumento: um texto entre aspas (que pode ter \' dentro) ou EMAIL/PASSWORD.
+  const v = args.match(/(?:^|,\s*)(EMAIL|PASSWORD|'(?:\\.|[^'\\])*')\s*$/);
   if (!v) return '';
   const verbo = chamada[1] === 'selectOption' ? ' escolhendo ' : ' com ';
   if (v[1] === 'EMAIL') return ' com o e-mail do ambiente';
   if (v[1] === 'PASSWORD') return ' com a senha do ambiente';
-  const valor = v[1].slice(1, -1).replace(/\'/g, "'");
+  const valor = v[1].slice(1, -1).replace(/\\(.)/g, '$1');
   // Se só há um argumento no .fill('texto'), o "texto" é o valor; se há seletor + valor, é o último.
   return valor ? verbo + '"' + valor + '"' : '';
 }
@@ -503,18 +596,21 @@ function faltaUrlDoAmbiente(files) {
   return relativo ? 'O ambiente "' + amb.atual + '" não tem URL. Preencha a "URL do sistema" em 1. Ambiente e rode de novo.' : '';
 }
 
-function startTestRun(res, engine, files, headed, workers) {
+function startTestRun(res, engine, files, headed, workers, repetir = true) {
   const semUrl = faltaUrlDoAmbiente(files);
   if (semUrl) {
     send(res, 400, semUrl, 'text/plain; charset=utf-8');
     return;
   }
+  const env = browserEnv(headed);
+  // Um teste rodado sozinho é para ver o resultado logo: sem a 2ª tentativa, o erro aparece na metade do tempo.
+  if (!repetir) env.PW_RETRIES = '0';
   const ambiente = lerAmbientes();
   const args = ['playwright', 'test', ...files, '--reporter=list,json', '--workers=' + workers, ...(headed ? ['--headed'] : [])];
   runState = { status: 'running', code: null, log: '', kind: 'test', engine, results: null, ambiente: ambiente.atual, ambienteUrl: origemDe(ambiente.ambientes[ambiente.atual].url) };
   try {
     try { fs.unlinkSync(jsonOut); } catch { /* ainda não existe */ }
-    running = spawn('npx', args, { cwd: root, shell: true, windowsHide: !headed, env: browserEnv(headed), detached: process.platform !== 'win32' });
+    running = spawn('npx', args, { cwd: root, shell: true, windowsHide: !headed, env, detached: process.platform !== 'win32' });
   } catch (err) {
     running = null;
     runState = { status: 'error', code: null, log: err.message, kind: 'test', results: null };
@@ -949,9 +1045,6 @@ function encerrar(child) {
     else child.kill();
   } catch { /* já encerrou */ }
 }
-process.on('exit', () => janelasDeTrace.forEach(encerrar));
-process.on('SIGINT', () => process.exit(0));
-
 // Encerra o processo e tudo o que ele abriu (o navegador de teste inclusive).
 function encerrarArvore(child) {
   if (!child || !child.pid) return;
@@ -1062,6 +1155,24 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  if (req.method === 'GET' && (url.pathname === '/exemplo' || url.pathname === '/exemplo/')) {
+    send(res, 200, fs.readFileSync(path.join(root, 'exemplo.html')), 'text/html; charset=utf-8');
+    return;
+  }
+
+  // Cria (ou recria) o teste de exemplo. A versão anterior, se houver, vai para as cópias de segurança.
+  if (req.method === 'POST' && url.pathname === '/api/exemplo') {
+    if (running) {
+      send(res, 409, 'Espere o teste atual terminar.', 'text/plain; charset=utf-8');
+      return;
+    }
+    const dest = path.join(playwrightDir, EXEMPLO_ARQUIVO);
+    backupSeExistir(dest);
+    fs.writeFileSync(dest, exemploSpec(port), 'utf8');
+    send(res, 200, JSON.stringify({ fileName: EXEMPLO_ARQUIVO }), 'application/json; charset=utf-8');
+    return;
+  }
+
   if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/roteiro.html')) {
     send(res, 200, fs.readFileSync(path.join(root, 'roteiro.html')), 'text/html; charset=utf-8');
     return;
@@ -1084,7 +1195,81 @@ const server = http.createServer(async (req, res) => {
       send(res, 404, 'Teste não encontrado', 'text/plain; charset=utf-8');
       return;
     }
-    send(res, 200, JSON.stringify({ fileName, engine, code: fs.readFileSync(dest, 'utf8') }), 'application/json; charset=utf-8');
+    const code = fs.readFileSync(dest, 'utf8');
+    send(res, 200, JSON.stringify({ fileName, engine, code, passos: passosDoTeste(code), passosComLinha: linhasDosPassos(code), semVerificacao: !hasVerification(code) }), 'application/json; charset=utf-8');
+    return;
+  }
+
+  // Exclui um passo de um teste (inclusive gravado no Chrome), com cópia de segurança antes.
+  if (req.method === 'POST' && url.pathname === '/api/tests/passo/excluir') {
+    const body = await readJson(req, res);
+    if (!body) return;
+    if (running) {
+      send(res, 409, 'Espere o teste terminar antes de mudar o arquivo.', 'text/plain; charset=utf-8');
+      return;
+    }
+    const fileName = safeName(body.fileName);
+    const dest = fileName && path.join(playwrightDir, fileName);
+    if (!dest || !fs.existsSync(dest)) {
+      send(res, 404, 'Teste não encontrado.', 'text/plain; charset=utf-8');
+      return;
+    }
+    const novo = excluirPasso(fs.readFileSync(dest, 'utf8'), body.linha, body.texto);
+    if (novo === null) {
+      send(res, 409, 'Não consegui excluir esse passo com segurança (o teste pode ter mudado). Recarregue o teste e tente de novo.', 'text/plain; charset=utf-8');
+      return;
+    }
+    const backup = backupSeExistir(dest);
+    fs.writeFileSync(dest, novo, 'utf8');
+    send(res, 200, JSON.stringify({ ok: true, backup }), 'application/json; charset=utf-8');
+    return;
+  }
+
+  // Acrescenta "Verificar que aparece o texto" no fim de um teste (inclusive gravado no Chrome).
+  if (req.method === 'POST' && url.pathname === '/api/tests/verificacao') {
+    const body = await readJson(req, res);
+    if (!body) return;
+    if (running) {
+      send(res, 409, 'Espere o teste terminar antes de mudar o arquivo.', 'text/plain; charset=utf-8');
+      return;
+    }
+    const fileName = safeName(body.fileName);
+    const dest = fileName && path.join(playwrightDir, fileName);
+    if (!dest || !fs.existsSync(dest)) {
+      send(res, 404, 'Teste não encontrado.', 'text/plain; charset=utf-8');
+      return;
+    }
+    const texto = String(body.texto || '').trim().slice(0, 300);
+    const novo = adicionarVerificacao(fs.readFileSync(dest, 'utf8'), texto);
+    if (!novo) {
+      send(res, 400, texto ? 'Não consegui achar o fim do teste para acrescentar a verificação.' : 'Escreva o texto que deve aparecer na tela.', 'text/plain; charset=utf-8');
+      return;
+    }
+    const backup = backupSeExistir(dest);
+    fs.writeFileSync(dest, novo, 'utf8');
+    send(res, 200, JSON.stringify({ ok: true, backup, passos: passosDoTeste(novo) }), 'application/json; charset=utf-8');
+    return;
+  }
+
+  // Cópias de segurança (testes substituídos ou excluídos), da mais nova para a mais velha.
+  if (req.method === 'GET' && url.pathname === '/api/backups') {
+    send(res, 200, JSON.stringify({ copias: listarCopias() }), 'application/json; charset=utf-8');
+    return;
+  }
+
+  // Recupera uma cópia: ela volta para a lista de testes. Se o teste existir, a versão atual vira cópia antes.
+  if (req.method === 'POST' && url.pathname === '/api/backups/restaurar') {
+    const body = await readJson(req, res);
+    if (!body) return;
+    const copia = listarCopias().find((c) => c.arquivo === String(body.arquivo || ''));
+    if (!copia) {
+      send(res, 404, 'Essa cópia não existe mais.', 'text/plain; charset=utf-8');
+      return;
+    }
+    const dest = path.join(playwrightDir, copia.teste + '.spec.js');
+    backupSeExistir(dest);
+    fs.copyFileSync(path.join(backupDir, copia.arquivo), dest);
+    send(res, 200, JSON.stringify({ restaurado: copia.teste + '.spec.js' }), 'application/json; charset=utf-8');
     return;
   }
 
@@ -1175,7 +1360,7 @@ const server = http.createServer(async (req, res) => {
     }
     const relative = path.relative(root, spec).split(path.sep).join('/');
     const headed = body.headed !== false;
-    startTestRun(res, engine, [relative], headed, 1);
+    startTestRun(res, engine, [relative], headed, 1, false);
     return;
   }
 
@@ -1427,6 +1612,19 @@ const server = http.createServer(async (req, res) => {
   send(res, 404, 'Não encontrado', 'text/plain; charset=utf-8');
 });
 
+// Funções puras exportadas para os testes da própria ferramenta (npm test). Importar não liga o servidor.
+export {
+  valorDoPasso, descreverPasso, passosParaReproduzir, passosDoTeste, linhasDosPassos, excluirPasso, exemploSpec,
+  nomearTesteGravado, adicionarVerificacao, classificarFalha, hasVerification, recordingToSpec,
+};
+
+const executadoDireto = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (executadoDireto) iniciarServidor();
+
+function iniciarServidor() {
+process.on('exit', () => janelasDeTrace.forEach(encerrar));
+process.on('SIGINT', () => process.exit(0));
+
 scrubAllSpecs();
 
 server.on('error', (err) => {
@@ -1445,3 +1643,4 @@ server.listen(port, '127.0.0.1', () => {
   console.log('Roteiro em http://127.0.0.1:' + port);
   console.log('Testes em tests/e2e/gravados');
 });
+}
